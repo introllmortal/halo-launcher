@@ -74,7 +74,15 @@ MSALoginDialog::MSALoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui::MS
         }
     });
 
-    ui->buttonBox->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
+    auto* cancelButton = ui->buttonBox->button(QDialogButtonBox::Cancel);
+    cancelButton->setText(tr("Cancel"));
+    connect(cancelButton, &QPushButton::clicked, this, &MSALoginDialog::reject);
+}
+
+void MSALoginDialog::reject()
+{
+    cleanupAuthTasks(true);
+    QDialog::reject();
 }
 
 int MSALoginDialog::exec()
@@ -84,23 +92,25 @@ int MSALoginDialog::exec()
 
     // Setup the login task and start it
     m_account = MinecraftAccount::createBlank(m_accountType);
+    m_devicecode_data = AccountData();
+    m_devicecode_data.type = m_accountType;
+    m_devicecode_data.internalId = m_account->internalId();
+
     m_authflow_task = m_account->login(false);
     connect(m_authflow_task.get(), &Task::failed, this, [this](const QString& reason) { handleTaskFailure(false, reason); });
-    connect(m_authflow_task.get(), &Task::succeeded, this, &MSALoginDialog::handleTaskSuccess);
+    connect(m_authflow_task.get(), &Task::succeeded, this, [this]() { handleTaskSuccess(false); });
     connect(m_authflow_task.get(), &Task::aborted, this, &MSALoginDialog::reject);
     connect(m_authflow_task.get(), &Task::status, this, &MSALoginDialog::onAuthFlowStatus);
     connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
     connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
 
-    m_devicecode_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::DeviceCode));
+    m_devicecode_task.reset(new AuthFlow(&m_devicecode_data, AuthFlow::Action::DeviceCode));
     connect(m_devicecode_task.get(), &Task::failed, this, [this](const QString& reason) { handleTaskFailure(true, reason); });
-    connect(m_devicecode_task.get(), &Task::succeeded, this, &MSALoginDialog::handleTaskSuccess);
+    connect(m_devicecode_task.get(), &Task::succeeded, this, [this]() { handleTaskSuccess(true); });
     connect(m_devicecode_task.get(), &Task::aborted, this, &MSALoginDialog::reject);
     connect(m_devicecode_task.get(), &Task::status, this, &MSALoginDialog::onDeviceFlowStatus);
     connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
     connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
     QMetaObject::invokeMethod(m_authflow_task.get(), &Task::start, Qt::QueuedConnection);
     QMetaObject::invokeMethod(m_devicecode_task.get(), &Task::start, Qt::QueuedConnection);
 
@@ -109,6 +119,7 @@ int MSALoginDialog::exec()
 
 MSALoginDialog::~MSALoginDialog()
 {
+    cleanupAuthTasks(true);
     delete ui;
 }
 
@@ -128,13 +139,32 @@ QString formatRedError(const QString& reason)
 }
 }  // namespace
 
-void MSALoginDialog::handleTaskSuccess()
+void MSALoginDialog::cleanupAuthTasks(bool detachAccountTask)
 {
     if (m_authflow_task) {
-        m_authflow_task->disconnect();
+        disconnect(m_authflow_task.get(), nullptr, this, nullptr);
     }
     if (m_devicecode_task) {
-        m_devicecode_task->disconnect();
+        disconnect(m_devicecode_task.get(), nullptr, this, nullptr);
+    }
+    if (detachAccountTask && m_account) {
+        m_account->detachCurrentTask();
+    }
+    if (m_authflow_task && m_authflow_task->isRunning()) {
+        m_authflow_task->abort();
+    }
+    if (m_devicecode_task && m_devicecode_task->isRunning()) {
+        m_devicecode_task->abort();
+    }
+}
+
+void MSALoginDialog::handleTaskSuccess(bool isDeviceFlow)
+{
+    cleanupAuthTasks(true);
+    if (isDeviceFlow && m_account) {
+        const QString preservedInternalId = m_account->internalId();
+        *m_account->accountData() = m_devicecode_data;
+        m_account->accountData()->internalId = preservedInternalId;
     }
     accept();
 }
@@ -146,8 +176,7 @@ void MSALoginDialog::handleTaskFailure(bool isDeviceFlow, const QString& reason)
     if (isDeviceFlow) {
         m_devicecodeFailed = true;
         if (m_devicecode_task) {
-            m_devicecode_task->disconnect();
-            disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
+            disconnect(m_devicecode_task.get(), nullptr, this, nullptr);
         }
         ui->stackedWidget->setCurrentIndex(0);
         ui->status->setText(processed);
@@ -157,15 +186,10 @@ void MSALoginDialog::handleTaskFailure(bool isDeviceFlow, const QString& reason)
     } else {
         m_authflowFailed = true;
         if (m_authflow_task) {
-            m_authflow_task->disconnect();
-            disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+            disconnect(m_authflow_task.get(), nullptr, this, nullptr);
         }
         ui->stackedWidget2->setCurrentIndex(0);
         ui->status2->setText(processed);
-    }
-
-    if (m_authflowFailed && m_devicecodeFailed) {
-        connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &MSALoginDialog::reject);
     }
 }
 
@@ -174,12 +198,10 @@ void MSALoginDialog::onTaskFailed(QString reason)
     m_authflowFailed = true;
     m_devicecodeFailed = true;
     if (m_authflow_task) {
-        m_authflow_task->disconnect();
-        disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+        disconnect(m_authflow_task.get(), nullptr, this, nullptr);
     }
     if (m_devicecode_task) {
-        m_devicecode_task->disconnect();
-        disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
+        disconnect(m_devicecode_task.get(), nullptr, this, nullptr);
     }
     ui->stackedWidget->setCurrentIndex(0);
     ui->status->setText(formatRedError(reason));
@@ -190,7 +212,6 @@ void MSALoginDialog::onTaskFailed(QString reason)
     if (task) {
         ui->loadingLabel->setText(task->getStatus());
     }
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &MSALoginDialog::reject);
 }
 
 void MSALoginDialog::authorizeWithBrowser(const QUrl& url)

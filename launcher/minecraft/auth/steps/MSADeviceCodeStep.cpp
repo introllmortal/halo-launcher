@@ -45,8 +45,14 @@
 // https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code
 MSADeviceCodeStep::MSADeviceCodeStep(AccountData* data) : AuthStep(data)
 {
-    m_clientId = APPLICATION->getMSAClientID();
-    connect(&m_expiration_timer, &QTimer::timeout, this, &MSADeviceCodeStep::abort);
+    m_clientId = APPLICATION_DYN ? APPLICATION_DYN->getMSAClientID() : QString();
+    connect(&m_expiration_timer, &QTimer::timeout, this, [this]() {
+        if (m_is_aborted) {
+            return;
+        }
+        abort();
+        emit finished(AccountTaskState::STATE_FAILED_HARD, tr("Device authorization expired"));
+    });
     connect(&m_pool_timer, &QTimer::timeout, this, &MSADeviceCodeStep::authenticateUser);
 }
 
@@ -112,6 +118,9 @@ DeviceAuthorizationResponse parseDeviceAuthorizationResponse(const QByteArray& d
 
 void MSADeviceCodeStep::deviceAuthorizationFinished(QByteArray* response)
 {
+    if (m_is_aborted) {
+        return;
+    }
     if (!m_request->wasSuccessful() || m_request->error() != QNetworkReply::NoError) {
         qWarning() << "Device authorization failed:" << m_request->error() << m_request->errorString();
         emit finished(AccountTaskState::STATE_FAILED_HARD, tr("Device authorization failed: %1").arg(m_request->errorString()));
@@ -146,13 +155,18 @@ void MSADeviceCodeStep::deviceAuthorizationFinished(QByteArray* response)
 
 void MSADeviceCodeStep::abort()
 {
+    if (m_is_aborted) {
+        return;
+    }
+    m_is_aborted = true;
     m_expiration_timer.stop();
     m_pool_timer.stop();
+    if (m_task && m_task->isRunning()) {
+        m_task->abort();
+    }
     if (m_request) {
         m_request->abort();
     }
-    m_is_aborted = true;
-    emit finished(AccountTaskState::STATE_FAILED_HARD, tr("Task aborted"));
 }
 
 void MSADeviceCodeStep::startPoolTimer()
@@ -227,6 +241,9 @@ AuthenticationResponse parseAuthenticationResponse(const QByteArray& data)
 
 void MSADeviceCodeStep::authenticationFinished(QByteArray* response)
 {
+    if (m_is_aborted) {
+        return;
+    }
     if (m_request->error() == QNetworkReply::TimeoutError) {
         // rfc8628#section-3.5
         // "On encountering a connection timeout, clients MUST unilaterally

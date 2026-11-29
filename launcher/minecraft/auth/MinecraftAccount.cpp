@@ -145,6 +145,16 @@ shared_qobject_ptr<AuthFlow> MinecraftAccount::currentTask()
     return m_currentTask;
 }
 
+void MinecraftAccount::detachCurrentTask()
+{
+    if (!m_currentTask) {
+        return;
+    }
+    disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    m_currentTask.reset();
+    emit activityChanged(false);
+}
+
 void MinecraftAccount::authSucceeded()
 {
     m_currentTask.reset();
@@ -154,6 +164,10 @@ void MinecraftAccount::authSucceeded()
 
 void MinecraftAccount::authFailed(QString reason)
 {
+    if (!m_currentTask) {
+        emit activityChanged(false);
+        return;
+    }
     switch (m_currentTask->taskState()) {
         case AccountTaskState::STATE_OFFLINE:
         case AccountTaskState::STATE_DISABLED: {

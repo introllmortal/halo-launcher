@@ -49,9 +49,15 @@ void EntitlementsStep::onRequestDone(QByteArray* response)
 {
     qCDebug(authCredentials()) << *response;
 
-    // TODO: check presence of same entitlementsRequestId?
-    // TODO: validate JWTs?
-    Parsers::parseMinecraftEntitlements(*response, m_data->minecraftEntitlement);
+    if (!m_request || !m_request->wasSuccessful()) {
+        qWarning() << "EntitlementsStep: network request failed; keeping previous entitlement state";
+        emit finished(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
+        return;
+    }
+
+    if (!Parsers::parseMinecraftEntitlements(*response, m_data->minecraftEntitlement)) {
+        qWarning() << "EntitlementsStep: failed to parse entitlements response; keeping previous entitlement state";
+    }
 
     emit finished(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
 }

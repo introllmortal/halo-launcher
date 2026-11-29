@@ -17,13 +17,17 @@
  */
 
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
 
 #include "java/JavaInstall.h"
 #include "minecraft/auth/AccountList.h"
+#include "minecraft/auth/AuthFlow.h"
 #include "minecraft/auth/MinecraftAccount.h"
+#include "minecraft/auth/Parsers.h"
+#include "minecraft/auth/steps/MSADeviceCodeStep.h"
 #include "minecraft/launch/AutoInstallJava.h"
 
 class JavaAndAuthResilienceTest : public QObject {
@@ -113,6 +117,109 @@ class JavaAndAuthResilienceTest : public QObject {
         recoveredFromMissing.setListFilePath(accountsPath, false);
         QVERIFY(recoveredFromMissing.loadList());
         QVERIFY(recoveredFromMissing.count() >= 1);
+    }
+
+    void parseMinecraftEntitlementsPreservesOwnershipOnErrorJson()
+    {
+        MinecraftEntitlement entitlement;
+        entitlement.canPlayMinecraft = true;
+        entitlement.ownsMinecraft = true;
+        entitlement.validity = Validity::Certain;
+
+        for (const QByteArray& errorPayload : { QByteArrayLiteral("{\"error\":\"ServiceUnavailable\",\"errorMessage\":\"Try later\"}"),
+                                                QByteArrayLiteral("{\"items\":\"not-an-array\"}"),
+                                                QByteArrayLiteral("[]") }) {
+            QByteArray buffer = errorPayload;
+            QVERIFY(!Parsers::parseMinecraftEntitlements(buffer, entitlement));
+            QVERIFY(entitlement.canPlayMinecraft);
+            QVERIFY(entitlement.ownsMinecraft);
+            QCOMPARE(entitlement.validity, Validity::Certain);
+        }
+
+        QByteArray emptyItemsPayload = QByteArrayLiteral("{\"items\":[]}");
+        QVERIFY(Parsers::parseMinecraftEntitlements(emptyItemsPayload, entitlement));
+        QVERIFY(!entitlement.canPlayMinecraft);
+        QVERIFY(!entitlement.ownsMinecraft);
+        QCOMPARE(entitlement.validity, Validity::Certain);
+
+        QByteArray ownedPayload = QByteArrayLiteral("{\"items\":[{\"name\":\"product_minecraft\"},{\"name\":\"game_minecraft\"}]}");
+        QVERIFY(Parsers::parseMinecraftEntitlements(ownedPayload, entitlement));
+        QVERIFY(entitlement.canPlayMinecraft);
+        QVERIFY(entitlement.ownsMinecraft);
+        QCOMPARE(entitlement.validity, Validity::Certain);
+    }
+
+    void minecraftAccountDetachCurrentTaskClearsStateAndSuppressesAbort()
+    {
+        auto account = MinecraftAccount::createBlank(AccountType::Offline);
+        QSignalSpy activitySpy(account.get(), &MinecraftAccount::activityChanged);
+
+        auto loginTask = account->login(false);
+        QCOMPARE(account->currentTask(), loginTask);
+        QCOMPARE(activitySpy.count(), 1);
+        QCOMPARE(activitySpy.last().at(0).toBool(), true);
+
+        account->detachCurrentTask();
+        QCOMPARE(account->currentTask(), nullptr);
+        QCOMPARE(activitySpy.count(), 2);
+        QCOMPARE(activitySpy.last().at(0).toBool(), false);
+
+        account->detachCurrentTask();
+        QCOMPARE(activitySpy.count(), 2);
+
+        loginTask->abort();
+        QCOMPARE(activitySpy.count(), 2);
+    }
+
+    void minecraftAccountAuthFailedWithNullTaskDoesNotCrash()
+    {
+        auto account = MinecraftAccount::createBlank(AccountType::MSA);
+        QSignalSpy activitySpy(account.get(), &MinecraftAccount::activityChanged);
+
+        const bool invoked =
+            QMetaObject::invokeMethod(account.get(), "authFailed", Qt::DirectConnection, Q_ARG(QString, QStringLiteral("stale failure")));
+        QVERIFY(invoked);
+        QCOMPARE(account->currentTask(), nullptr);
+        QCOMPARE(activitySpy.count(), 1);
+        QCOMPARE(activitySpy.last().at(0).toBool(), false);
+    }
+
+    void msaDeviceCodeStepAbortDoesNotEmitHardFailure()
+    {
+        AccountData accountStateData;
+        accountStateData.type = AccountType::MSA;
+        accountStateData.accountState = AccountState::Online;
+
+        MSADeviceCodeStep deviceStep(&accountStateData);
+        QSignalSpy finishedSpy(&deviceStep, &AuthStep::finished);
+
+        deviceStep.abort();
+        deviceStep.abort();
+
+        QCOMPARE(finishedSpy.count(), 0);
+        QCOMPARE(accountStateData.accountState, AccountState::Online);
+        QVERIFY(accountStateData.errorString.isEmpty());
+    }
+
+    void authFlowAbortGuardsIdleAndSuccessClearsErrorString()
+    {
+        AccountData accountStateData;
+        accountStateData.type = AccountType::Offline;
+        accountStateData.accountState = AccountState::Online;
+        accountStateData.errorString = QStringLiteral("stale error");
+
+        AuthFlow flow(&accountStateData, AuthFlow::Action::Login);
+        QSignalSpy abortedSpy(&flow, &Task::aborted);
+        QSignalSpy succeededSpy(&flow, &Task::succeeded);
+
+        QVERIFY(!flow.abort());
+        QCOMPARE(abortedSpy.count(), 0);
+        QCOMPARE(accountStateData.accountState, AccountState::Online);
+
+        flow.start();
+        QCOMPARE(succeededSpy.count(), 1);
+        QCOMPARE(accountStateData.accountState, AccountState::Online);
+        QVERIFY(accountStateData.errorString.isEmpty());
     }
 };
 

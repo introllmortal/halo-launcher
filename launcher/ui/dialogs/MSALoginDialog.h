@@ -34,6 +34,9 @@ class MSALoginDialog : public QDialog {
     static MinecraftAccountPtr newAccount(QWidget* parent);
     int exec() override;
 
+   public slots:
+    void reject() override;
+
    protected:
     explicit MSALoginDialog(QWidget* parent = 0);
     AccountType m_accountType = AccountType::MSA;
@@ -49,9 +52,11 @@ class MSALoginDialog : public QDialog {
     void authorizeWithBrowserWithExtra(QString url, QString code, int expiresIn);
 
    private:
+    void cleanupAuthTasks(bool detachAccountTask);
     void handleTaskFailure(bool isDeviceFlow, const QString& reason);
-    void handleTaskSuccess();
+    void handleTaskSuccess(bool isDeviceFlow);
 
+    AccountData m_devicecode_data;
     shared_qobject_ptr<AuthFlow> m_devicecode_task;
     shared_qobject_ptr<AuthFlow> m_authflow_task;
     bool m_authflowFailed = false;

@@ -116,6 +116,7 @@ bool AuthFlow::changeState(AccountTaskState newState, QString reason)
         }
         case AccountTaskState::STATE_SUCCEEDED: {
             setStatus(tr("Authentication task succeeded."));
+            m_data->errorString.clear();
             m_data->accountState = AccountState::Online;
             emitSucceeded();
             return false;
@@ -166,8 +167,14 @@ bool AuthFlow::changeState(AccountTaskState newState, QString reason)
 }
 bool AuthFlow::abort()
 {
-    if (m_currentStep)
+    if (!isRunning()) {
+        return false;
+    }
+    if (m_currentStep) {
+        disconnect(m_currentStep.get(), &AuthStep::finished, this, &AuthFlow::stepFinished);
         m_currentStep->abort();
+        m_currentStep.reset();
+    }
     emitAborted();
     return true;
 }

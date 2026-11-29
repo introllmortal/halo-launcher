@@ -404,15 +404,26 @@ bool parseMinecraftEntitlements(QByteArray& data, MinecraftEntitlement& output)
         return false;
     }
 
-    auto obj = doc.object();
+    if (!doc.isObject()) {
+        qWarning() << "Minecraft entitlements response is not a JSON object";
+        return false;
+    }
+
+    const QJsonObject rootObject = doc.object();
+    const QJsonValue itemsValue = rootObject.value("items");
+    if (!itemsValue.isArray()) {
+        qWarning() << "Minecraft entitlements response does not contain an 'items' array";
+        return false;
+    }
+
     output.canPlayMinecraft = false;
     output.ownsMinecraft = false;
 
-    auto itemsArray = obj.value("items").toArray();
-    for (auto item : itemsArray) {
-        auto itemObj = item.toObject();
+    const QJsonArray itemsArray = itemsValue.toArray();
+    for (const QJsonValue& item : itemsArray) {
+        const QJsonObject itemObject = item.toObject();
         QString name;
-        if (!getString(itemObj.value("name"), name)) {
+        if (!getString(itemObject.value("name"), name)) {
             continue;
         }
         if (name == "game_minecraft") {
