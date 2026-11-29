@@ -272,7 +272,7 @@ void DeltaSyncTask::startStagedDownload()
     }
 
     setStatus(tr("Downloading updates..."));
-    cleanupTemporaryDirs();
+    cleanupStagingDir();
     if (!QDir().mkpath(m_stagingDir)) {
         emitFailed(tr("Failed to create delta staging directory."));
         return;
@@ -321,7 +321,7 @@ void DeltaSyncTask::startZipPlanDownload()
         return;
     }
 
-    cleanupTemporaryDirs();
+    cleanupStagingDir();
     if (!QDir().mkpath(m_stagingDir)) {
         emitFailed(tr("Failed to create delta staging directory."));
         return;
@@ -429,6 +429,16 @@ void DeltaSyncTask::executeTask()
     m_stagingDir = FS::PathCombine(m_instance->gameRoot(), ".delta_staging");
     m_backupDir = FS::PathCombine(m_instance->gameRoot(), ".delta_backup");
 
+    // A non-empty .delta_backup means a previous rollback failed; keep it untouched.
+    const QDir existingBackupDir(m_backupDir);
+    if (existingBackupDir.exists() &&
+        !existingBackupDir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty()) {
+        m_keepBackupDir = true;
+        emitFailed(tr("A backup from an interrupted delta update already exists in:\n%1\n\nReview or move it manually before updating again.")
+                       .arg(QDir::toNativeSeparators(m_backupDir)));
+        return;
+    }
+
     if (m_useZipPlan) {
         if (!m_zipPlan.valid) {
             emitFailed(tr("Invalid ZIP delta plan."));
@@ -532,8 +542,9 @@ void DeltaSyncTask::startStagedDownload() {}
 void DeltaSyncTask::startZipPlanDownload() {}
 bool DeltaSyncTask::validateDownloadedFiles() { return false; }
 bool DeltaSyncTask::executeRollbackJournalAndCommit() { return false; }
-void DeltaSyncTask::rollbackJournal(const QStringList&) {}
+void DeltaSyncTask::rollbackJournal(const QStringList&, const QStringList&) {}
 void DeltaSyncTask::persistManagedIndex() {}
+void DeltaSyncTask::cleanupStagingDir() {}
 void DeltaSyncTask::cleanupTemporaryDirs() {}
 
 #endif

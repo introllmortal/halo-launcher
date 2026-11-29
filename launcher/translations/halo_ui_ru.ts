@@ -314,6 +314,14 @@ Saved version: %3 (taken before updating to %4)</source>
         <translation>Не удалось восстановить снимок %1. Проверьте права доступа к файлам.</translation>
     </message>
     <message>
+        <source>Failed to restore snapshot %1.
+
+%2</source>
+        <translation>Не удалось восстановить снимок %1.
+
+%2</translation>
+    </message>
+    <message>
         <source>What&apos;s New...</source>
         <translation>Что нового...</translation>
     </message>
@@ -407,6 +415,55 @@ Saved version: %3 (taken before updating to %4)</source>
     <message>
         <source>Click &quot;Add Instance&quot; or adjust your search.</source>
         <translation>Нажмите «Добавить сборку» или измените запрос поиска.</translation>
+    </message>
+</context>
+<context>
+    <name>PackSnapshot</name>
+    <message>
+        <source>A mod bisect session is active for this instance. Finish or cancel it before rolling back.</source>
+        <translation>Для этой сборки идёт бинарный поиск модов. Завершите или отмените его перед откатом.</translation>
+    </message>
+    <message>
+        <source>The original config folder could not be put back. Your previous configs are kept in:
+%1</source>
+        <translation>Не удалось вернуть исходную папку конфигов. Ваши прежние конфиги сохранены здесь:
+%1</translation>
+    </message>
+    <message>
+        <source>Partially restored config files could not be removed from:
+%1
+
+Check or clean up the folder manually.</source>
+        <translation>Не удалось удалить частично восстановленные конфиги из папки:
+%1
+
+Проверьте или очистите её вручную.</translation>
+    </message>
+    <message>
+        <source>A backup from an interrupted rollback was found:
+%1
+
+Review or move it manually before rolling back again.</source>
+        <translation>Найдена резервная копия от прерванного отката:
+%1
+
+Проверьте или перенесите её вручную, прежде чем повторять откат.</translation>
+    </message>
+    <message>
+        <source>The current config folder could not be moved aside. A file inside it may be in use.</source>
+        <translation>Не удалось отложить текущую папку конфигов. Возможно, какой-то файл в ней занят другой программой.</translation>
+    </message>
+    <message>
+        <source>Config files could not be copied from the snapshot. A file may be in use.</source>
+        <translation>Не удалось скопировать конфиги из снимка. Возможно, какой-то файл занят другой программой.</translation>
+    </message>
+    <message>
+        <source>Some instance files could not be restored to their previous state. Check file permissions.</source>
+        <translation>Часть файлов сборки не удалось вернуть в прежнее состояние. Проверьте права доступа к файлам.</translation>
+    </message>
+    <message>
+        <source>Instance files could not be replaced from the snapshot. A file may be in use.</source>
+        <translation>Не удалось заменить файлы сборки из снимка. Возможно, какой-то файл занят другой программой.</translation>
     </message>
 </context>
 </TS>

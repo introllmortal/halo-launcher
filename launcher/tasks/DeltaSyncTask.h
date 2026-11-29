@@ -79,8 +79,9 @@ class DeltaSyncTask : public Task {
     void startZipPlanDownload();
     bool validateDownloadedFiles();
     bool executeRollbackJournalAndCommit();
-    void rollbackJournal(const QStringList& movedFiles);
+    void rollbackJournal(const QStringList& movedFiles, const QStringList& createdFiles);
     void persistManagedIndex();
+    void cleanupStagingDir();
     void cleanupTemporaryDirs();
 
    private:
@@ -90,6 +91,7 @@ class DeltaSyncTask : public Task {
     QList<DeltaFileItem> m_items;
 
     bool m_useZipPlan = false;
+    bool m_keepBackupDir = false;
     ZipDeltaPlan m_zipPlan;
     QPointer<QNetworkAccessManager> m_network;
     QPointer<ZipDeltaDownloadTask> m_zipDownloader;

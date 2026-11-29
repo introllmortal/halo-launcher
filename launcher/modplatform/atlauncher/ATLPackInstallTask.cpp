@@ -287,7 +287,7 @@ void PackInstallTask::deleteExistingFiles()
         auto targetPath = convertToSystemPath(item.target);
         auto fullPath = FS::PathCombine(basePath, targetPath);
 
-        QDirIterator it(fullPath, QDirIterator::Subdirectories);
+        QDirIterator it(fullPath, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             auto path = it.next();
 

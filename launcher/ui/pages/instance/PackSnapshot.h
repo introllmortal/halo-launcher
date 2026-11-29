@@ -91,11 +91,12 @@ QList<Info> listSnapshots(const BaseInstance* instance);
 /// Returns true if at least one valid snapshot exists for the instance.
 bool hasSnapshot(const BaseInstance* instance);
 
-/// Restores a specific snapshot (refuses if instance is null or running).
-bool restoreSnapshot(BaseInstance* instance, const Info& snapshot);
+/// Restores a specific snapshot (refuses if instance is null, running, or in a mod bisect session).
+/// On failure, a user-facing reason is written to errorOut when provided.
+bool restoreSnapshot(BaseInstance* instance, const Info& snapshot, QString* errorOut = nullptr);
 
 /// Restores the most recent snapshot for the instance.
-bool restoreLatestSnapshot(BaseInstance* instance);
+bool restoreLatestSnapshot(BaseInstance* instance, QString* errorOut = nullptr);
 
 /// Reads the mod manifest from a snapshot directory (empty if missing or malformed).
 QList<ModEntry> readModsManifest(const Info& snapshot);

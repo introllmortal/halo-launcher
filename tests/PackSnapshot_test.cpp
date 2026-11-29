@@ -26,6 +26,13 @@
 #include <memory>
 #include <utility>
 
+#ifdef Q_OS_WIN
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#endif
+
 #include "FileSystem.h"
 #include "NullInstance.h"
 #include "settings/INISettingsObject.h"
@@ -50,13 +57,13 @@ std::unique_ptr<INISettingsObject> makeGlobalSettings(const QString& path)
     return settings;
 }
 
-void writeFileBytes(const QString& path, const QByteArray& data)
+void writeFileBytes(const QString& path, const QByteArray& bytes)
 {
     const QFileInfo fi(path);
     QVERIFY(FS::ensureFolderPathExists(fi.absolutePath()));
     QFile f(path);
     QVERIFY(f.open(QIODevice::WriteOnly));
-    QCOMPARE(f.write(data), data.size());
+    QCOMPARE(f.write(bytes), bytes.size());
     f.close();
 }
 
@@ -219,6 +226,78 @@ class PackSnapshotTest : public QObject {
         QVERIFY(PackSnapshot::restoreSnapshot(&inst, *snap));
         QVERIFY(QFile::exists(FS::PathCombine(inst.gameRoot(), QStringLiteral("config/live.toml"))));
         QVERIFY(!QFile::exists(FS::PathCombine(inst.gameRoot(), QStringLiteral("config/broken.toml"))));
+    }
+
+    void restoreRefusesWhenInterruptedRollbackBackupExists()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        auto global = makeGlobalSettings(FS::PathCombine(tempDir.path(), QStringLiteral("global.cfg")));
+        const QString instDir = FS::PathCombine(tempDir.path(), QStringLiteral("inst5"));
+        QVERIFY(FS::ensureFolderPathExists(instDir));
+        auto instSettings = std::make_unique<INISettingsObject>(FS::PathCombine(instDir, QStringLiteral("instance.cfg")));
+        SnapshotTestInstance inst(global.get(), std::move(instSettings), instDir);
+
+        const QString liveConfig = FS::PathCombine(inst.gameRoot(), QStringLiteral("config/mod.toml"));
+        const QString leftoverBackup = FS::PathCombine(inst.gameRoot(), QStringLiteral("config.halo_rollback_bak/mod.toml"));
+        writeFileBytes(liveConfig, QByteArrayLiteral("mode = \"old\"\n"));
+        const auto snap = PackSnapshot::createSnapshot(&inst, QStringLiteral("2.0.0"));
+        QVERIFY(snap.has_value());
+
+        writeFileBytes(liveConfig, QByteArrayLiteral("mode = \"new\"\n"));
+        writeFileBytes(leftoverBackup, QByteArrayLiteral("mode = \"rescued\"\n"));
+
+        QString error;
+        QVERIFY(!PackSnapshot::restoreSnapshot(&inst, *snap, &error));
+        QVERIFY2(error.contains(QStringLiteral("config.halo_rollback_bak")), qPrintable(error));
+        QCOMPARE(readFileBytes(liveConfig), QByteArrayLiteral("mode = \"new\"\n"));
+        QCOMPARE(readFileBytes(leftoverBackup), QByteArrayLiteral("mode = \"rescued\"\n"));
+    }
+
+    void restoreKeepsOriginalConfigWhenSnapshotCopyFails()
+    {
+#ifndef Q_OS_WIN
+        QSKIP("Relies on Windows share-deny file locks to make a copy fail.");
+#else
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        auto global = makeGlobalSettings(FS::PathCombine(tempDir.path(), QStringLiteral("global.cfg")));
+        const QString instDir = FS::PathCombine(tempDir.path(), QStringLiteral("inst6"));
+        QVERIFY(FS::ensureFolderPathExists(instDir));
+        auto instSettings = std::make_unique<INISettingsObject>(FS::PathCombine(instDir, QStringLiteral("instance.cfg")));
+        SnapshotTestInstance inst(global.get(), std::move(instSettings), instDir);
+
+        const QString liveConfigA = FS::PathCombine(inst.gameRoot(), QStringLiteral("config/a.toml"));
+        const QString liveConfigZ = FS::PathCombine(inst.gameRoot(), QStringLiteral("config/z.toml"));
+        const QString liveOptions = FS::PathCombine(inst.gameRoot(), QStringLiteral("options.txt"));
+        writeFileBytes(liveConfigA, QByteArrayLiteral("a = \"old\"\n"));
+        writeFileBytes(liveConfigZ, QByteArrayLiteral("z = \"old\"\n"));
+        writeFileBytes(liveOptions, QByteArrayLiteral("fov:70.0\n"));
+        const auto snap = PackSnapshot::createSnapshot(&inst, QStringLiteral("2.0.0"));
+        QVERIFY(snap.has_value());
+
+        writeFileBytes(liveConfigA, QByteArrayLiteral("a = \"live\"\n"));
+        writeFileBytes(liveConfigZ, QByteArrayLiteral("z = \"live\"\n"));
+        writeFileBytes(liveOptions, QByteArrayLiteral("fov:100.0\n"));
+
+        // Lock the first snapshot file with a deny-read share mode; the later file copies fine, which used to mask the failure.
+        const QString lockedSnapshotFile = FS::PathCombine(snap->dirPath, QStringLiteral("config/a.toml"));
+        int lockFd = -1;
+        QCOMPARE(_wsopen_s(&lockFd, lockedSnapshotFile.toStdWString().c_str(), _O_RDONLY | _O_BINARY, _SH_DENYRW, _S_IREAD), 0);
+
+        QString error;
+        const bool restored = PackSnapshot::restoreSnapshot(&inst, *snap, &error);
+        _close(lockFd);
+
+        QVERIFY(!restored);
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(readFileBytes(liveConfigA), QByteArrayLiteral("a = \"live\"\n"));
+        QCOMPARE(readFileBytes(liveConfigZ), QByteArrayLiteral("z = \"live\"\n"));
+        QCOMPARE(readFileBytes(liveOptions), QByteArrayLiteral("fov:100.0\n"));
+        QVERIFY(!QDir(FS::PathCombine(inst.gameRoot(), QStringLiteral("config.halo_rollback_bak"))).exists());
+#endif
     }
 
     void diffDetectsAddedRemovedAndToggledMods()

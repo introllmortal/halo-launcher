@@ -51,6 +51,21 @@ bool warnIfInstanceRunning(BaseInstance* inst, QWidget* parent)
     return true;
 }
 
+// Takes a rollback snapshot; if that fails, asks whether to update anyway (defaults to "No").
+bool ensureRollbackSnapshot(BaseInstance* inst, const QString& targetVersion, QWidget* parent)
+{
+    if (PackSnapshot::createSnapshot(inst, targetVersion).has_value()) {
+        return true;
+    }
+    const auto choice = CustomMessageBox::selectable(
+                            parent, QObject::tr("Snapshot Failed"),
+                            QObject::tr("Could not create a rollback snapshot before updating.\n\n"
+                                        "Continue the update without the ability to roll back?"),
+                            QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                            ->exec();
+    return choice == QMessageBox::Yes;
+}
+
 void showUpdateOutcomeDialog(BaseInstance* inst, bool didSucceed, QWidget* parent)
 {
     const QString versionName = inst ? inst->getManagedPackVersionName() : QString();
@@ -87,7 +102,9 @@ bool runImportUpdate(BaseInstance* inst,
     }
 
     const QPointer<BaseInstance> safeInst(inst);
-    PackSnapshot::createSnapshot(safeInst, versionName);
+    if (!ensureRollbackSnapshot(safeInst, versionName, parent) || !safeInst) {
+        return false;
+    }
 
     QMap<QString, QString> extraInfo;
     extraInfo.insert(QStringLiteral("pack_id"), safeInst->getManagedPackID());
@@ -196,7 +213,9 @@ bool executeHaloDeltaSync(BaseInstance* inst, const HaloPackVersion& version, QW
         manifest = doc.object();
     }
 
-    PackSnapshot::createSnapshot(safeInst, version.version);
+    if (!ensureRollbackSnapshot(safeInst, version.version, parent) || !safeInst) {
+        return false;
+    }
 
     auto* deltaTask = new DeltaSyncTask(safeInst, manifest, version.version, parent);
     ProgressDialog progressDialog(parent);
@@ -234,12 +253,14 @@ bool executeZipDeltaSync(BaseInstance* inst,
                          QWidget* parent,
                          bool showResultDialog)
 {
-    if (!inst) {
+    if (!inst || warnIfInstanceRunning(inst, parent)) {
         return false;
     }
 
     QPointer<BaseInstance> safeInst(inst);
-    PackSnapshot::createSnapshot(safeInst, versionName);
+    if (!ensureRollbackSnapshot(safeInst, versionName, parent) || !safeInst) {
+        return false;
+    }
 
     auto* deltaTask = new DeltaSyncTask(safeInst, plan, APPLICATION->network(), parent);
     ProgressDialog progressDialog(parent);
@@ -291,7 +312,7 @@ bool runSmartZipUpdate(BaseInstance* inst,
                        QWidget* parent,
                        bool showResultDialog)
 {
-    if (!inst) {
+    if (!inst || warnIfInstanceRunning(inst, parent)) {
         return false;
     }
 

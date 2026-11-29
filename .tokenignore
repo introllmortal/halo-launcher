@@ -23,3 +23,4 @@ launcher/updater/prismupdater/PrismUpdater.cpp
 tests/FileSystem_test.cpp
 launcher/InstanceList.cpp
 launcher/CMakeLists.txt
+launcher/modplatform/atlauncher/ATLPackInstallTask.cpp

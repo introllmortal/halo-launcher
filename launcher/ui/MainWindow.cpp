@@ -914,7 +914,8 @@ void MainWindow::rollbackSelectedModpack()
         return;
     }
 
-    if (PackSnapshot::restoreSnapshot(targetInst, latest)) {
+    QString restoreError;
+    if (PackSnapshot::restoreSnapshot(targetInst, latest, &restoreError)) {
         if (m_selectedInstance == targetInst) {
             refreshCurrentInstance();
         }
@@ -923,10 +924,10 @@ void MainWindow::rollbackSelectedModpack()
                                      QMessageBox::Information)
             ->show();
     } else {
-        CustomMessageBox::selectable(this, tr("Rollback Failed"),
-                                     tr("Failed to restore snapshot %1. Check file permissions and try again.").arg(when),
-                                     QMessageBox::Warning)
-            ->show();
+        const QString failureText = restoreError.isEmpty()
+                                        ? tr("Failed to restore snapshot %1. Check file permissions and try again.").arg(when)
+                                        : tr("Failed to restore snapshot %1.\n\n%2").arg(when, restoreError);
+        CustomMessageBox::selectable(this, tr("Rollback Failed"), failureText, QMessageBox::Warning)->show();
     }
 }
 

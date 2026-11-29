@@ -50,6 +50,16 @@
     <message><source>Rolling back changes...</source><translation>Откат изменений...</translation></message>
     <message><source>File locked or access denied. Delta sync rolled back. Please use full archive import.</source><translation>Файл заблокирован или нет доступа. Изменения отменены, используйте полный импорт архива.</translation></message>
     <message><source>Preparing rollback journal...</source><translation>Подготовка журнала отката...</translation></message>
+    <message><source>File locked or access denied. Some files could not be restored; their backups are kept in:
+%1</source><translation>Файл заблокирован или нет доступа. Часть файлов не удалось вернуть, их резервные копии сохранены здесь:
+%1</translation></message>
+    <message><source>A backup from an interrupted delta update already exists in:
+%1
+
+Review or move it manually before updating again.</source><translation>Найдена резервная копия от прерванного дельта-обновления:
+%1
+
+Проверьте или перенесите её вручную перед повторным обновлением.</translation></message>
     <message><source>Committing updates...</source><translation>Применение обновлений...</translation></message>
     <message><source>Instance is invalid.</source><translation>Некорректная сборка.</translation></message>
     <message><source>Validating delta sync manifest...</source><translation>Проверка манифеста обновления...</translation></message>

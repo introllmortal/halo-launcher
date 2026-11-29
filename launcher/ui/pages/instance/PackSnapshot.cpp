@@ -17,6 +17,7 @@
  */
 #include "PackSnapshot.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -230,17 +231,17 @@ QList<Info> listSnapshots(const BaseInstance* instance)
         if (!doc.isObject()) {
             continue;
         }
-        const QJsonObject obj = doc.object();
+        const QJsonObject metaObject = doc.object();
         Info info;
         info.id = dirInfo.fileName();
         info.dirPath = dirInfo.absoluteFilePath();
-        const QDateTime parsed = QDateTime::fromString(obj.value(QStringLiteral("createdAtUtc")).toString(), Qt::ISODateWithMs);
+        const QDateTime parsed = QDateTime::fromString(metaObject.value(QStringLiteral("createdAtUtc")).toString(), Qt::ISODateWithMs);
         info.createdAt = parsed.isValid() ? parsed.toLocalTime() : dirInfo.lastModified();
-        info.packVersion = obj.value(QStringLiteral("packVersion")).toString();
-        info.targetVersion = obj.value(QStringLiteral("targetVersion")).toString();
-        info.modCount = static_cast<qint64>(obj.value(QStringLiteral("modCount")).toDouble());
-        info.hasConfig = obj.contains(QStringLiteral("hasConfig"))
-                             ? obj.value(QStringLiteral("hasConfig")).toBool()
+        info.packVersion = metaObject.value(QStringLiteral("packVersion")).toString();
+        info.targetVersion = metaObject.value(QStringLiteral("targetVersion")).toString();
+        info.modCount = static_cast<qint64>(metaObject.value(QStringLiteral("modCount")).toDouble());
+        info.hasConfig = metaObject.contains(QStringLiteral("hasConfig"))
+                             ? metaObject.value(QStringLiteral("hasConfig")).toBool()
                              : QDir(FS::PathCombine(info.dirPath, QStringLiteral("config"))).exists();
         result.append(info);
     }
@@ -278,26 +279,43 @@ bool captureFileBackup(const QString& destPath, FileBackup& backup)
     return f.error() == QFile::NoError;
 }
 
-void rollbackBackups(const QList<FileBackup>& backups)
+bool rollbackBackups(const QList<FileBackup>& backups)
 {
+    bool allRestored = true;
     for (qsizetype i = backups.size() - 1; i >= 0; --i) {
         const FileBackup& b = backups.at(i);
         if (!b.modified) {
             continue;
         }
-        if (b.existedBefore) {
-            writeBytesAtomic(b.destPath, b.previousBytes);
-        } else {
-            QFile::remove(b.destPath);
+        const bool restored = b.existedBefore ? writeBytesAtomic(b.destPath, b.previousBytes) : QFile::remove(b.destPath);
+        if (!restored) {
+            qWarning() << "Snapshot rollback could not restore" << b.destPath;
+            allRestored = false;
         }
     }
+    return allRestored;
+}
+
+QString snapshotText(const char* sourceText)
+{
+    return QCoreApplication::translate("PackSnapshot", sourceText);
 }
 }  // namespace
 
-bool restoreSnapshot(BaseInstance* instance, const Info& snapshot)
+bool restoreSnapshot(BaseInstance* instance, const Info& snapshot, QString* errorOut)
 {
+    auto fail = [errorOut](const QString& reason) {
+        if (errorOut) {
+            *errorOut = reason;
+        }
+        return false;
+    };
+
     if (!instance || instance->isRunning() || snapshot.dirPath.isEmpty()) {
         return false;
+    }
+    if (ModBisectSession::hasActiveSession(instance)) {
+        return fail(snapshotText("A mod bisect session is active for this instance. Finish or cancel it before rolling back."));
     }
     const QString snapDir = snapshot.dirPath;
     const QString metaPath = FS::PathCombine(snapDir, QStringLiteral("snapshot.json"));
@@ -353,42 +371,63 @@ bool restoreSnapshot(BaseInstance* instance, const Info& snapshot)
     bool hadTargetConfig = false;
     bool configSwapped = false;
 
+    // Puts the user's original config/ back. Returns false if it could not be fully restored,
+    // in which case backupConfig (when hadTargetConfig) or partial targetConfig stays on disk.
+    auto restoreOriginalConfig = [&]() -> bool {
+        if (!FS::deletePath(targetConfig)) {
+            return false;
+        }
+        return !hadTargetConfig || QDir().rename(backupConfig, targetConfig);
+    };
+    auto originalConfigKeptMessage = [&]() {
+        if (hadTargetConfig) {
+            return snapshotText("The original config folder could not be put back. Your previous configs are kept in:\n%1")
+                .arg(QDir::toNativeSeparators(backupConfig));
+        }
+        return snapshotText("Partially restored config files could not be removed from:\n%1\n\nCheck or clean up the folder manually.")
+            .arg(QDir::toNativeSeparators(targetConfig));
+    };
+
     if (metaHasConfig && QDir(snapConfig).exists()) {
+        // A leftover backup means an earlier rollback was interrupted; it may hold the only copy of the user's configs.
+        if (QFileInfo::exists(backupConfig)) {
+            return fail(snapshotText("A backup from an interrupted rollback was found:\n%1\n\nReview or move it manually before rolling back again.")
+                            .arg(QDir::toNativeSeparators(backupConfig)));
+        }
         FS::ensureFolderPathExists(gameRoot);
-        FS::deletePath(backupConfig);
         hadTargetConfig = QDir(targetConfig).exists();
         if (hadTargetConfig && !QDir().rename(targetConfig, backupConfig)) {
-            return false;
+            return fail(snapshotText("The current config folder could not be moved aside. A file inside it may be in use."));
         }
         FS::copy copier(snapConfig, targetConfig);
         copier.overwrite(true);
-        if (!copier()) {
-            FS::deletePath(targetConfig);
-            if (hadTargetConfig) {
-                QDir().rename(backupConfig, targetConfig);
+        const bool copied = copier();
+        if (!copied || !copier.failed().isEmpty()) {
+            if (!restoreOriginalConfig()) {
+                return fail(originalConfigKeptMessage());
             }
-            return false;
+            return fail(snapshotText("Config files could not be copied from the snapshot. A file may be in use."));
         }
         configSwapped = true;
     }
 
     auto abortWithRollback = [&]() -> bool {
-        rollbackBackups(backups);
-        if (configSwapped) {
-            FS::deletePath(targetConfig);
-            if (hadTargetConfig) {
-                QDir().rename(backupConfig, targetConfig);
-            }
+        const bool filesRestored = rollbackBackups(backups);
+        if (configSwapped && !restoreOriginalConfig()) {
+            return fail(originalConfigKeptMessage());
         }
-        return false;
+        if (!filesRestored) {
+            return fail(snapshotText("Some instance files could not be restored to their previous state. Check file permissions."));
+        }
+        return fail(snapshotText("Instance files could not be replaced from the snapshot. A file may be in use."));
     };
 
     if (!stageCopy(instCfgSrc, instCfgDst) || !stageCopy(mmcPackSrc, mmcPackDst) || !stageCopy(optionsSrc, optionsDst)) {
         return abortWithRollback();
     }
 
-    if (configSwapped && hadTargetConfig) {
-        FS::deletePath(backupConfig);
+    if (configSwapped && hadTargetConfig && !FS::deletePath(backupConfig)) {
+        qWarning() << "Snapshot restore completed, but temporary backup could not be removed:" << backupConfig;
     }
 
     const bool restoredMmcPack = QFile::exists(mmcPackSrc);
@@ -399,13 +438,13 @@ bool restoreSnapshot(BaseInstance* instance, const Info& snapshot)
     return true;
 }
 
-bool restoreLatestSnapshot(BaseInstance* instance)
+bool restoreLatestSnapshot(BaseInstance* instance, QString* errorOut)
 {
     const QList<Info> list = listSnapshots(instance);
     if (list.isEmpty()) {
         return false;
     }
-    return restoreSnapshot(instance, list.first());
+    return restoreSnapshot(instance, list.first(), errorOut);
 }
 
 }  // namespace PackSnapshot
