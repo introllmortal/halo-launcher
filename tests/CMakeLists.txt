@@ -106,3 +106,8 @@ ecm_add_test(GameGraphicsAdvisor_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_V
     TEST_NAME GameGraphicsAdvisor)
 ecm_add_test(JavaAndAuthResilience_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME JavaAndAuthResilience)
+
+ecm_add_test(McClient_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Network
+    TEST_NAME McClient)
+ecm_add_test(ServersPage_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME ServersPage)

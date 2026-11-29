@@ -113,6 +113,7 @@ struct Server {
 
     // Data - temporary
     std::optional<int> m_currentPlayers;  // nullopt if not calculated/calculating
+    quint64 m_entryId = 0;
 };
 
 static std::unique_ptr<nbt::tag_compound> parseServersDat(const QString& filename)
@@ -222,33 +223,33 @@ class ServersModel : public QAbstractListModel {
             position = rowCount();
         }
         beginInsertRows(QModelIndex(), position, position);
-        m_servers.insert(position, Server());
+        Server createdServer;
+        createdServer.m_entryId = m_nextEntryId++;
+        m_servers.insert(position, std::move(createdServer));
         endInsertRows();
         scheduleSave();
         return position;
     }
 
-    bool removeRow(int row)
+    bool removeRows(int row, int count, const QModelIndex& parent = QModelIndex()) override
     {
-        if (m_locked) {
+        if (m_locked || parent.isValid() || count <= 0 || row < 0 || row + count > rowCount()) {
             return false;
         }
-        if (row < 0 || row >= rowCount()) {
-            return false;
+        beginRemoveRows(QModelIndex(), row, row + count - 1);
+        for (int removed = 0; removed < count; ++removed) {
+            m_servers.removeAt(row);
         }
-        beginRemoveRows(QModelIndex(), row, row);
-        m_servers.removeAt(row);
-        endRemoveRows();  // does absolutely nothing, the selected server stays as the next line...
+        endRemoveRows();
         scheduleSave();
         return true;
     }
 
+    bool removeRow(int row) { return removeRows(row, 1); }
+
     bool moveUp(int row)
     {
-        if (m_locked) {
-            return false;
-        }
-        if (row <= 0) {
+        if (m_locked || row <= 0 || row >= rowCount()) {
             return false;
         }
         beginMoveRows(QModelIndex(), row, row, QModelIndex(), row - 1);
@@ -260,7 +261,7 @@ class ServersModel : public QAbstractListModel {
 
     bool moveDown(int row)
     {
-        if (m_locked) {
+        if (m_locked || row < 0) {
             return false;
         }
         int count = rowCount();
@@ -400,6 +401,10 @@ class ServersModel : public QAbstractListModel {
 
     void load()
     {
+        ++m_queryGeneration;
+        if (m_currentQueryTask && m_currentQueryTask->isRunning()) {
+            m_currentQueryTask->abort();
+        }
         cancelSave();
         beginResetModel();
         QList<Server> servers;
@@ -408,8 +413,9 @@ class ServersModel : public QAbstractListModel {
             auto& serversList = serversDat->at("servers").as<nbt::tag_list>();
             for (auto iter = serversList.begin(); iter != serversList.end(); iter++) {
                 auto& serverTag = (*iter).as<nbt::tag_compound>();
-                Server s(serverTag);
-                servers.append(s);
+                Server loadedServer(serverTag);
+                loadedServer.m_entryId = m_nextEntryId++;
+                servers.append(loadedServer);
             }
         }
         m_servers.swap(servers);
@@ -426,12 +432,14 @@ class ServersModel : public QAbstractListModel {
 
     void queryServersStatus()
     {
+        ++m_queryGeneration;
         // Abort the currently running task if present
         if (m_currentQueryTask != nullptr) {
             m_currentQueryTask->abort();
             qDebug() << "Aborted previous server query task";
         }
 
+        const quint64 queryGeneration = m_queryGeneration;
         m_currentQueryTask = ConcurrentTask::Ptr(
             new ConcurrentTask("Query servers status", APPLICATION->settings()->get("NumberOfConcurrentTasks").toInt()));
         int row = 0;
@@ -441,16 +449,23 @@ class ServersModel : public QAbstractListModel {
             emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
 
             // Start task to query server status
-            auto target = MinecraftTarget::parse(server.m_address, false);
+            const quint64 entryId = server.m_entryId;
+            const QString targetAddress = server.m_address;
+            auto target = MinecraftTarget::parse(targetAddress, false);
             auto* task = new ServerPingTask(target.address, target.port);
             m_currentQueryTask->addTask(Task::Ptr(task));
 
             // Update the model when the task is done
-            connect(task, &Task::finished, this, [this, task, row]() {
-                if (m_servers.size() < row)
+            connect(task, &Task::finished, this, [this, task, entryId, targetAddress, queryGeneration]() {
+                if (queryGeneration != m_queryGeneration) {
                     return;
-                m_servers[row].m_currentPlayers = task->m_outputOnlinePlayers;
-                emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+                }
+                const int targetRow = findRowByEntryId(entryId);
+                if (targetRow < 0 || m_servers[targetRow].m_address != targetAddress) {
+                    return;
+                }
+                m_servers[targetRow].m_currentPlayers = task->m_outputOnlinePlayers;
+                emit dataChanged(index(targetRow, 0), index(targetRow, COLUMN_COUNT - 1));
             });
             row++;
         }
@@ -530,6 +545,16 @@ class ServersModel : public QAbstractListModel {
         }
     }
 
+    int findRowByEntryId(quint64 entryId) const
+    {
+        for (int idx = 0; idx < m_servers.size(); ++idx) {
+            if (m_servers.at(idx).m_entryId == entryId) {
+                return idx;
+            }
+        }
+        return -1;
+    }
+
     QString serversPath()
     {
         QFileInfo foo(FS::PathCombine(m_path, "servers.dat"));
@@ -546,6 +571,8 @@ class ServersModel : public QAbstractListModel {
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer m_saveTimer;
     ConcurrentTask::Ptr m_currentQueryTask = nullptr;
+    quint64 m_queryGeneration = 0;
+    quint64 m_nextEntryId = 1;
 };
 
 ServersPage::ServersPage(BaseInstance* inst, QWidget* parent) : QMainWindow(parent), ui(new Ui::ServersPage)
@@ -573,6 +600,7 @@ ServersPage::ServersPage(BaseInstance* inst, QWidget* parent) : QMainWindow(pare
     connect(ui->addressLine, &QLineEdit::textEdited, this, &ServersPage::addressEdited);
     connect(ui->resourceComboBox, &QComboBox::currentIndexChanged, this, &ServersPage::resourceIndexChanged);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, &ServersPage::rowsRemoved);
+    connect(m_model, &QAbstractItemModel::modelReset, this, &ServersPage::syncCurrentServerFromSelection);
 
     m_locked = m_inst->isRunning();
     if (m_locked) {
@@ -633,20 +661,21 @@ void ServersPage::currentChanged(const QModelIndex& current, [[maybe_unused]] co
     updateState();
 }
 
-// WARNING: this is here because currentChanged is not accurate when removing rows. the current item needs to be fixed up after removal.
-void ServersPage::rowsRemoved([[maybe_unused]] const QModelIndex& parent, int first, int last)
+void ServersPage::syncCurrentServerFromSelection()
 {
-    if (currentServer < first) {
-        // current was before the removal
-        return;
-    } else if (currentServer >= first && currentServer <= last) {
-        // current got removed...
-        return;
+    auto* selectionModel = ui->serversView->selectionModel();
+    const QModelIndex currentIdx = selectionModel ? selectionModel->currentIndex() : QModelIndex();
+    if (currentIdx.isValid() && currentIdx.row() >= 0 && currentIdx.row() < m_model->rowCount()) {
+        currentServer = currentIdx.row();
     } else {
-        // current was past the removal
-        int count = last - first + 1;
-        currentServer -= count;
+        currentServer = -1;
     }
+    updateState();
+}
+
+void ServersPage::rowsRemoved([[maybe_unused]] const QModelIndex& parent, [[maybe_unused]] int first, [[maybe_unused]] int last)
+{
+    syncCurrentServerFromSelection();
 }
 
 void ServersPage::nameEdited(const QString& name)
@@ -720,17 +749,21 @@ void ServersPage::on_actionAdd_triggered()
     // select the new row
     ui->serversView->selectionModel()->setCurrentIndex(
         m_model->index(position), QItemSelectionModel::SelectCurrent | QItemSelectionModel::Clear | QItemSelectionModel::Rows);
-    currentServer = position;
+    syncCurrentServerFromSelection();
 }
 
 void ServersPage::on_actionRemove_triggered()
 {
+    const Server* selectedServer = m_model->at(currentServer);
+    if (!selectedServer) {
+        return;
+    }
     auto response =
         CustomMessageBox::selectable(this, tr("Confirm Removal"),
                                      tr("You are about to remove \"%1\".\n"
                                         "This is permanent and the server will be gone from your list forever (A LONG TIME).\n\n"
                                         "Are you sure?")
-                                         .arg(m_model->at(currentServer)->m_name),
+                                         .arg(selectedServer->m_name),
                                      QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
             ->exec();
 
@@ -743,20 +776,24 @@ void ServersPage::on_actionRemove_triggered()
 void ServersPage::on_actionMove_Up_triggered()
 {
     if (m_model->moveUp(currentServer)) {
-        currentServer--;
+        syncCurrentServerFromSelection();
     }
 }
 
 void ServersPage::on_actionMove_Down_triggered()
 {
     if (m_model->moveDown(currentServer)) {
-        currentServer++;
+        syncCurrentServerFromSelection();
     }
 }
 
 void ServersPage::on_actionJoin_triggered()
 {
-    const auto& address = m_model->at(currentServer)->m_address;
+    const Server* selectedServer = m_model->at(currentServer);
+    if (!selectedServer) {
+        return;
+    }
+    const auto& address = selectedServer->m_address;
     APPLICATION->launch(m_inst, LaunchMode::Normal, std::make_shared<MinecraftTarget>(MinecraftTarget::parse(address, false)));
 }
 

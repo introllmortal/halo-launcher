@@ -24,3 +24,4 @@ tests/FileSystem_test.cpp
 launcher/InstanceList.cpp
 launcher/CMakeLists.txt
 launcher/modplatform/atlauncher/ATLPackInstallTask.cpp
+launcher/ui/pages/instance/ServersPage.cpp

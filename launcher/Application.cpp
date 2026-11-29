@@ -1493,7 +1493,12 @@ Application::~Application()
 void Application::messageReceived(const QByteArray& message)
 {
     ApplicationMessage received;
-    received.parse(message);
+    try {
+        received.parse(message);
+    } catch (const Exception& err) {
+        qWarning() << "Ignoring malformed application IPC message:" << err.cause();
+        return;
+    }
 
     auto& command = received.command;
 

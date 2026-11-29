@@ -50,9 +50,30 @@ void McClient::readRawResponse()
     }
 
     m_resp.append(m_socket.readAll());
-    if (m_responseReadState == ResponseReadState::Waiting && m_resp.size() >= 5) {
-        m_wantedRespLength = readVarInt(m_resp);
-        m_responseReadState = ResponseReadState::GotLength;
+    if (m_responseReadState == ResponseReadState::Waiting) {
+        bool hasVarIntTerminator = false;
+        const qsizetype scanLimit = qMin<qsizetype>(m_resp.size(), 5);
+        for (qsizetype idx = 0; idx < scanLimit; ++idx) {
+            if ((static_cast<uint8_t>(m_resp.at(idx)) & 0x80u) == 0u) {
+                hasVarIntTerminator = true;
+                break;
+            }
+        }
+        if (hasVarIntTerminator || m_resp.size() >= 5) {
+            try {
+                m_wantedRespLength = readVarInt(m_resp);
+            } catch (const Exception& err) {
+                emitFail(err.cause());
+                m_socket.abort();
+                return;
+            }
+            if (m_wantedRespLength <= 0 || m_wantedRespLength > 16 * 1024 * 1024) {
+                emitFail(QStringLiteral("Invalid Minecraft status packet length: %1").arg(m_wantedRespLength));
+                m_socket.abort();
+                return;
+            }
+            m_responseReadState = ResponseReadState::GotLength;
+        }
     }
 
     if (m_responseReadState == ResponseReadState::GotLength && m_resp.size() >= m_wantedRespLength) {
@@ -97,17 +118,15 @@ void McClient::parseResponse()
 constexpr uint8_t g_varIntValueMask = 0x7F;
 constexpr uint8_t g_varIntContinue = 0x80;
 
-void McClient::writeVarInt(QByteArray& data, int value)
+void McClient::writeVarInt(QByteArray& outputBytes, int value)
 {
-    while ((value & ~g_varIntValueMask) != 0) {  // check if the value is too big to fit in 7 bits
-        // Write 7 bits
-        data.append(static_cast<uint8_t>((value & ~g_varIntValueMask) | g_varIntContinue)); // NOLINT(*-narrowing-conversions)
-
-        // Erase theses 7 bits from the value to write
-        // Note: >>> means that the sign bit is shifted with the rest of the number rather than being left alone
-        value >>= 7;
+    uint32_t unsignedValue = static_cast<uint32_t>(value);
+    while ((unsignedValue & ~static_cast<uint32_t>(g_varIntValueMask)) != 0u) {  // check if the value is too big to fit in 7 bits
+        // Write low 7 bits with continuation flag; logical right shift handles negative VarInts per protocol spec.
+        outputBytes.append(static_cast<char>((unsignedValue & g_varIntValueMask) | g_varIntContinue));
+        unsignedValue >>= 7;
     }
-    data.append(static_cast<uint8_t>(value)); // NOLINT(*-narrowing-conversions)
+    outputBytes.append(static_cast<char>(unsignedValue));
 }
 
 // From https://wiki.vg/Protocol#VarInt_and_VarLong
@@ -154,35 +173,44 @@ void McClient::writeUInt16(QByteArray& data, const uint16_t value)
     stream << value;
 }
 
-void McClient::writeString(QByteArray& data, const QString& value)
+void McClient::writeString(QByteArray& outputBytes, const QString& value)
 {
-    writeVarInt(data, static_cast<int32_t>(value.size()));
-    data.append(value.toUtf8());
+    const QByteArray utf8 = value.toUtf8();
+    writeVarInt(outputBytes, static_cast<int32_t>(utf8.size()));
+    outputBytes.append(utf8);
 }
 
-void McClient::writePacketToSocket(QByteArray& data)
+void McClient::writePacketToSocket(QByteArray& packetBytes)
 {
     // we prefix the packet with its length
-    QByteArray dataWithSize;
-    writeVarInt(dataWithSize, static_cast<int32_t>(data.size()));
-    dataWithSize.append(data);
+    QByteArray packetWithSize;
+    writeVarInt(packetWithSize, static_cast<int32_t>(packetBytes.size()));
+    packetWithSize.append(packetBytes);
 
     // write it to the socket
-    m_socket.write(dataWithSize);
+    m_socket.write(packetWithSize);
     m_socket.flush();
 
-    data.clear();
+    packetBytes.clear();
 }
 
 void McClient::emitFail(const QString& error)
 {
+    if (m_responseReadState == ResponseReadState::Finished) {
+        return;
+    }
+    m_responseReadState = ResponseReadState::Finished;
     qDebug() << "Minecraft server ping for status error:" << error;
     emit failed(error);
     emit finished();
 }
 
-void McClient::emitSucceed(QJsonObject data)
+void McClient::emitSucceed(QJsonObject responseObj)
 {
-    emit succeeded(std::move(data));
+    if (m_responseReadState == ResponseReadState::Finished) {
+        return;
+    }
+    m_responseReadState = ResponseReadState::Finished;
+    emit succeeded(std::move(responseObj));
     emit finished();
 }

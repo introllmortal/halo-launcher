@@ -8,6 +8,7 @@
 // Client for the Minecraft protocol
 class McClient : public QObject {
     Q_OBJECT
+    friend class McClientTest;
 
    public:
     explicit McClient(QObject* parent, QString domain, QString ip, uint16_t port);

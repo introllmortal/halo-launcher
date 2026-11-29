@@ -6,9 +6,12 @@
 
 ClaimAccount::ClaimAccount(LaunchTask* parent, AuthSessionPtr session) : LaunchStep(parent)
 {
-    if (session->launchMode == LaunchMode::Normal) {
+    if (session && session->launchMode == LaunchMode::Normal && APPLICATION && APPLICATION->accounts()) {
         auto accounts = APPLICATION->accounts();
-        m_account = accounts->at(accounts->findAccountByProfileId(session->uuid));
+        const int accountIndex = accounts->findAccountByProfileId(session->uuid);
+        if (accountIndex >= 0) {
+            m_account = accounts->at(accountIndex);
+        }
     }
 }
 

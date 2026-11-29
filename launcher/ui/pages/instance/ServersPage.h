@@ -54,6 +54,7 @@ class MinecraftInstance;
 
 class ServersPage : public QMainWindow, public BasePage {
     Q_OBJECT
+    friend class ServersPageTest;
 
    public:
     explicit ServersPage(BaseInstance* inst, QWidget* parent = 0);
@@ -72,6 +73,7 @@ class ServersPage : public QMainWindow, public BasePage {
     QMenu* createPopupMenu() override;
 
    private:
+    void syncCurrentServerFromSelection();
     void updateState();
     void scheduleSave();
     bool saveIsScheduled() const;
