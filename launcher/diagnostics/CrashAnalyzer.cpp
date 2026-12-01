@@ -106,7 +106,7 @@ DiagnosisResult CrashAnalyzer::detectOutOfMemory(const QString& fullText, int ex
         isOom = true;
         isNativeOom = true;
         oomType = QStringLiteral("Native Memory (RAM)");
-    } else if (exitCode == 137 || exitCode == -1073740791) {
+    } else if (exitCode == 137) {
         isOom = true;
         isNativeOom = true;
         oomType = QStringLiteral("System OOM Killer");

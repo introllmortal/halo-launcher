@@ -116,7 +116,7 @@ ModDetails ReadMCModInfo(QByteArray contents)
 }
 
 // https://github.com/MinecraftForge/Documentation/blob/5ab4ba6cf9abc0ac4c0abd96ad187461aefd72af/docs/gettingstarted/structuring.md
-ModDetails ReadMCModTOML(QByteArray contents)
+ModDetails ReadMCModTOML(QByteArray contents, bool isNeoForge)
 {
     ModDetails details;
 
@@ -211,30 +211,36 @@ ModDetails ReadMCModTOML(QByteArray contents)
     }
     details.icon_file = logoFile;
 
-    auto parseDep = [&details](toml::array* dependencies) {
+    auto parseDep = [&details, isNeoForge](toml::array* dependencies) {
         static const QStringList ignoreModIds = { "", "forge", "neoforge", "minecraft" };
         if (!dependencies) {
             return;
         }
-        auto isNeoForgeDep = [](toml::table* t) {
-            auto type = (*t)["type"].as_string();
-            return type && type->get() == "required";
-        };
-        auto isForgeDep = [](toml::table* t) {
-            auto mandatory = (*t)["mandatory"].as_boolean();
-            return mandatory && mandatory->get();
+        auto isRequiredDependency = [isNeoForge](toml::table* depTable) {
+            if (auto typeNode = (*depTable)["type"].as_string()) {
+                const QString depType = QString::fromStdString(typeNode->get());
+                return depType.compare(QStringLiteral("required"), Qt::CaseInsensitive) == 0;
+            }
+            if (auto mandatoryNode = (*depTable)["mandatory"].as_boolean()) {
+                return mandatoryNode->get();
+            }
+            return isNeoForge;
         };
         for (auto& dep : *dependencies) {
-            auto dep_table = dep.as_table();
-            if (!dep_table) {
+            auto depTable = dep.as_table();
+            if (!depTable) {
                 continue;
             }
-            auto modId = (*dep_table)["modId"].as_string();
-            if (!modId || ignoreModIds.contains(QString::fromStdString(modId->get()))) {
+            auto modIdNode = (*depTable)["modId"].as_string();
+            if (!modIdNode) {
                 continue;
             }
-            if (isNeoForgeDep(dep_table) || isForgeDep(dep_table)) {
-                details.dependencies.append(QString::fromStdString(modId->get()));
+            const QString modId = QString::fromStdString(modIdNode->get());
+            if (ignoreModIds.contains(modId)) {
+                continue;
+            }
+            if (isRequiredDependency(depTable) && !details.dependencies.contains(modId)) {
+                details.dependencies.append(modId);
             }
         }
     };

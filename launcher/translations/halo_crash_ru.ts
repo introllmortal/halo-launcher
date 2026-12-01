@@ -47,6 +47,10 @@
     <message><source>Minecraft closed unexpectedly (exit code %1).</source><translation>Minecraft неожиданно закрылся (код выхода %1).</translation></message>
     <message><source>Minecraft terminated unexpectedly with exit code %1.</source><translation>Minecraft неожиданно завершился с кодом выхода %1.</translation></message>
     <message><source>Upload Log to mclo.gs</source><translation>Загрузить лог на mclo.gs</translation></message>
+    <message><source>Native Crash (0xC0000409)</source><translation>Нативный вылет (0xC0000409)</translation></message>
+    <message><source>Graphics driver, overlay, or native library crash (exit code %1)</source><translation>Сбой драйвера видеокарты, оверлея или нативной библиотеки (код выхода %1)</translation></message>
+    <message><source>Windows closed the game with STATUS_STACK_BUFFER_OVERRUN (0xC0000409). This is usually caused by a graphics driver issue, an overlay (Discord, MSI Afterburner, RivaTuner), or a native library, not out-of-memory.</source><translation>Windows завершила игру с кодом STATUS_STACK_BUFFER_OVERRUN (0xC0000409). Обычно это происходит из-за драйвера видеокарты, оверлея (Discord, MSI Afterburner, RivaTuner) или нативной библиотеки, а не из-за нехватки памяти.</translation></message>
+    <message><source>Update or reinstall your GPU driver, disable overlays (Discord, MSI Afterburner, GeForce Experience), and inspect Technical Details or share the log via mclo.gs.</source><translation>Обновите или переустановите драйвер видеокарты, отключите оверлеи (Discord, MSI Afterburner, GeForce Experience) и проверьте «Технические детали» либо отправьте лог через mclo.gs.</translation></message>
 </context>
 <context>
     <name>CrashAssistantDialog</name>

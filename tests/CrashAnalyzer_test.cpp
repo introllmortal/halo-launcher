@@ -155,6 +155,25 @@ class CrashAnalyzerTest : public QObject {
         QVERIFY(ticking.sourceSummary.contains(QStringLiteral("Ticking entity")));
         QVERIFY(ticking.whySummary.contains(QStringLiteral("Ticking entity")));
     }
+
+    void testNativeStackOverrunIsNotOutOfMemory()
+    {
+        const auto genericCrash = CrashAnalyzer::analyze(nullptr, { "Process crashed with exitcode -1073740791" }, {}, -1073740791);
+        QVERIFY(genericCrash.category != CrashCategory::OutOfMemory);
+        QCOMPARE(genericCrash.category, CrashCategory::Unknown);
+        QVERIFY(genericCrash.title.contains(QStringLiteral("0xC0000409")));
+        QVERIFY(!genericCrash.whySummary.isEmpty());
+
+        const QStringList driverCrashLog = {
+            "# Problematic frame:",
+            "# C  [nvoglv64.dll+0x12345]",
+        };
+        const auto gpuCrash = CrashAnalyzer::analyze(nullptr, driverCrashLog, {}, -1073740791);
+        QCOMPARE(gpuCrash.category, CrashCategory::GraphicsDriver);
+
+        const auto linuxOom = CrashAnalyzer::analyze(nullptr, { "Process crashed with exitcode 137" }, {}, 137);
+        QCOMPARE(linuxOom.category, CrashCategory::OutOfMemory);
+    }
 };
 
 QTEST_GUILESS_MAIN(CrashAnalyzerTest)

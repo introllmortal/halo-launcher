@@ -44,7 +44,8 @@ bool processZIP(Mod& mod, [[maybe_unused]] ProcessingLevel level)
             auto filePath = file->filename();
 
             if (filePath == "META-INF/mods.toml" || filePath == "META-INF/neoforge.mods.toml") {
-                details = ReadMCModTOML(file->readAll());
+                const bool isNeoForgeManifest = (filePath == "META-INF/neoforge.mods.toml");
+                details = ReadMCModTOML(file->readAll(), isNeoForgeManifest);
                 isValid = true;
                 if (details.version == "${file.jarVersion}" && !manifestVersion.isEmpty()) {
                     details.version = manifestVersion;

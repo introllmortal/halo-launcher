@@ -24,8 +24,10 @@
 #include "FileSystem.h"
 #include "NullInstance.h"
 #include "archive/ArchiveWriter.h"
+#include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ModBisectGraph.h"
 #include "minecraft/mod/ModBisectSession.h"
+#include "minecraft/mod/tasks/LocalModParseTask.h"
 #include "settings/INISettingsObject.h"
 
 namespace {
@@ -179,6 +181,85 @@ class ModBisectDependenciesTest : public QObject {
             }
             QCOMPARE(status.culpritMod, QStringLiteral("C.jar"));
             QVERIFY2(ModBisectSession::restoreAllAndClear(&inst, &err), qPrintable(err));
+        }
+    }
+
+    void parsesNeoForgeForgeFabricAndQuiltDependencies()
+    {
+        QTemporaryDir jarDir;
+        QVERIFY(jarDir.isValid());
+
+        // 1. NeoForge manifest via ModUtils::processZIP (omitted type defaults to required, case-insensitive type)
+        {
+            const QString neoJarPath = FS::PathCombine(jarDir.path(), QStringLiteral("neoforge_mod.jar"));
+            MMCZip::ArchiveWriter zip(neoJarPath);
+            QVERIFY(zip.open());
+            const QByteArray neoToml = QByteArrayLiteral(
+                "[[mods]]\nmodId=\"neo_example\"\nversion=\"1.0.0\"\n"
+                "[[dependencies.neo_example]]\nmodId=\"omitted_dep\"\nversionRange=\"[1.0,)\"\n"
+                "[[dependencies.neo_example]]\nmodId=\"upper_req\"\ntype=\"REQUIRED\"\nversionRange=\"[1.0,)\"\n"
+                "[[dependencies.neo_example]]\nmodId=\"opt_dep\"\ntype=\"optional\"\nversionRange=\"[1.0,)\"\n"
+                "[[dependencies.neo_example]]\nmodId=\"inc_dep\"\ntype=\"incompatible\"\nversionRange=\"[1.0,)\"\n"
+                "[[dependencies.neo_example]]\nmodId=\"disc_dep\"\ntype=\"discouraged\"\nversionRange=\"[1.0,)\"\n");
+            QVERIFY(zip.addFile(QStringLiteral("META-INF/neoforge.mods.toml"), neoToml));
+            QVERIFY(zip.close());
+
+            Mod neoMod(QFileInfo{ neoJarPath });
+            QVERIFY(ModUtils::process(neoMod, ModUtils::ProcessingLevel::BasicInfoOnly));
+            QVERIFY(neoMod.details().dependencies.contains(QStringLiteral("omitted_dep")));
+            QVERIFY(neoMod.details().dependencies.contains(QStringLiteral("upper_req")));
+            QVERIFY(!neoMod.details().dependencies.contains(QStringLiteral("opt_dep")));
+            QVERIFY(!neoMod.details().dependencies.contains(QStringLiteral("inc_dep")));
+            QVERIFY(!neoMod.details().dependencies.contains(QStringLiteral("disc_dep")));
+        }
+
+        // 2. Legacy Forge manifest via ModUtils::processZIP (mandatory=true vs omitted/false)
+        {
+            const QString forgeJarPath = FS::PathCombine(jarDir.path(), QStringLiteral("forge_mod.jar"));
+            MMCZip::ArchiveWriter zip(forgeJarPath);
+            QVERIFY(zip.open());
+            const QByteArray forgeToml = QByteArrayLiteral(
+                "[[mods]]\nmodId=\"forge_example\"\nversion=\"1.0.0\"\n"
+                "[[dependencies.forge_example]]\nmodId=\"forge_req\"\nmandatory=true\nversionRange=\"[1.0,)\"\n"
+                "[[dependencies.forge_example]]\nmodId=\"forge_opt\"\nmandatory=false\nversionRange=\"[1.0,)\"\n"
+                "[[dependencies.forge_example]]\nmodId=\"forge_unspecified\"\nversionRange=\"[1.0,)\"\n");
+            QVERIFY(zip.addFile(QStringLiteral("META-INF/mods.toml"), forgeToml));
+            QVERIFY(zip.close());
+
+            Mod forgeMod(QFileInfo{ forgeJarPath });
+            QVERIFY(ModUtils::process(forgeMod, ModUtils::ProcessingLevel::BasicInfoOnly));
+            QVERIFY(forgeMod.details().dependencies.contains(QStringLiteral("forge_req")));
+            QVERIFY(!forgeMod.details().dependencies.contains(QStringLiteral("forge_opt")));
+            QVERIFY(!forgeMod.details().dependencies.contains(QStringLiteral("forge_unspecified")));
+        }
+
+        // 3. Fabric mod.json: preserve fabric-api & fabric-language-*, normalize fabric-* modules, filter java
+        {
+            const QByteArray fabricJson = QByteArrayLiteral(
+                "{\"schemaVersion\":1,\"id\":\"fab_example\",\"version\":\"1.0.0\",\"depends\":{"
+                "\"fabricloader\":\">=0.15.0\",\"minecraft\":\"1.21.1\",\"java\":\">=21\","
+                "\"fabric-api\":\"*\",\"fabric-rendering-v1\":\"*\",\"fabric-networking-api-v1\":\"*\","
+                "\"fabric-language-kotlin\":\"*\"}}");
+            const ModDetails fabricDetails = ModUtils::ReadFabricModInfo(fabricJson);
+            QCOMPARE(fabricDetails.dependencies.count(QStringLiteral("fabric-api")), 1);
+            QVERIFY(fabricDetails.dependencies.contains(QStringLiteral("fabric-language-kotlin")));
+            QCOMPARE(fabricDetails.dependencies.size(), 2);
+        }
+
+        // 4. Quilt quilt.mod.json: read depends inside quilt_loader
+        {
+            const QByteArray quiltJson = QByteArrayLiteral(
+                "{\"schema_version\":1,\"quilt_loader\":{\"id\":\"quilt_example\",\"version\":\"1.0.0\",\"depends\":["
+                "\"cloth-config\",{\"id\":\"sodium\"},{\"id\":\"iris\",\"optional\":true},"
+                "\"quilt_loader\",\"minecraft\",\"java\"]}}");
+            const ModDetails quiltDetails = ModUtils::ReadQuiltModInfo(quiltJson);
+            QVERIFY(quiltDetails.dependencies.contains(QStringLiteral("cloth-config")));
+            QVERIFY(quiltDetails.dependencies.contains(QStringLiteral("sodium")));
+            QVERIFY(!quiltDetails.dependencies.contains(QStringLiteral("iris")));
+            QVERIFY(!quiltDetails.dependencies.contains(QStringLiteral("quilt_loader")));
+            QVERIFY(!quiltDetails.dependencies.contains(QStringLiteral("minecraft")));
+            QVERIFY(!quiltDetails.dependencies.contains(QStringLiteral("java")));
+            QCOMPARE(quiltDetails.dependencies.size(), 2);
         }
     }
 };

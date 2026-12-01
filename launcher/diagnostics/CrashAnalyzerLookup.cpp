@@ -73,28 +73,47 @@ DiagnosisResult CrashAnalyzer::createFallbackDiagnosis(const QString& fullText, 
     const bool isTickingCrash = reportDesc.contains(QStringLiteral("Ticking entity"), Qt::CaseInsensitive) ||
                                 reportDesc.contains(QStringLiteral("Ticking block entity"), Qt::CaseInsensitive) ||
                                 reportDesc.contains(QStringLiteral("Ticking world"), Qt::CaseInsensitive);
+    const bool isNativeStackOverrun = (exitCode == -1073740791);
 
-    res.title = crashTr("Unexpected Game Crash");
-    if (!stackMod.isEmpty()) {
-        res.sourceSummary = crashTr("Suspected component from stack trace: %1 (exit code %2)").arg(stackMod).arg(exitCode);
-    } else if (!reportDesc.isEmpty()) {
-        res.sourceSummary = crashTr("Crash stage: %1 (exit code %2)").arg(reportDesc).arg(exitCode);
+    if (isNativeStackOverrun && !isBinaryCompat && !isTickingCrash && rootCause.isEmpty()) {
+        res.title = crashTr("Native Crash (0xC0000409)");
+        res.sourceSummary = crashTr("Graphics driver, overlay, or native library crash (exit code %1)").arg(exitCode);
+        res.whySummary = crashTr(
+            "Windows closed the game with STATUS_STACK_BUFFER_OVERRUN (0xC0000409). This is usually caused by a graphics driver issue, "
+            "an overlay (Discord, MSI Afterburner, RivaTuner), or a native library, not out-of-memory.");
+        res.solutionText = crashTr(
+            "Update or reinstall your GPU driver, disable overlays (Discord, MSI Afterburner, GeForce Experience), and inspect Technical "
+            "Details or share the log via mclo.gs.");
     } else {
-        res.sourceSummary = crashTr("Exact source could not be isolated automatically (exit code %1)").arg(exitCode);
-    }
+        res.title = crashTr("Unexpected Game Crash");
+        if (!stackMod.isEmpty()) {
+            res.sourceSummary = crashTr("Suspected component from stack trace: %1 (exit code %2)").arg(stackMod).arg(exitCode);
+        } else if (!reportDesc.isEmpty()) {
+            res.sourceSummary = crashTr("Crash stage: %1 (exit code %2)").arg(reportDesc).arg(exitCode);
+        } else {
+            res.sourceSummary = crashTr("Exact source could not be isolated automatically (exit code %1)").arg(exitCode);
+        }
 
-    if (isBinaryCompat) {
-        res.whySummary = crashTr("A mod called a method or class that does not exist in the installed version of Minecraft, loader, or a library mod.");
-        res.solutionText = crashTr("Check that recently added or updated mods match your exact Minecraft and mod loader version, and inspect Technical Details for the missing class/method.");
-    } else if (isTickingCrash) {
-        res.whySummary = crashTr("An entity or block in the loaded world caused an error during a game tick (%1).").arg(reportDesc);
-        res.solutionText = crashTr("Check Technical Details for the coordinates or entity name, try loading a world backup, or check recently updated world/mob mods.");
-    } else if (!rootCause.isEmpty()) {
-        res.whySummary = crashTr("The deepest error reported in the log was: %1").arg(rootCause);
-        res.solutionText = crashTr("Inspect Technical Details, check recently changed mods or configs, or share the full log via mclo.gs to ask for help.");
-    } else {
-        res.whySummary = crashTr("The game process stopped unexpectedly without a recognized error signature in the log.");
-        res.solutionText = crashTr("Check the full log in the instance folder (logs/latest.log or crash-reports/) or share it via mclo.gs.");
+        if (isBinaryCompat) {
+            res.whySummary =
+                crashTr("A mod called a method or class that does not exist in the installed version of Minecraft, loader, or a library mod.");
+            res.solutionText = crashTr(
+                "Check that recently added or updated mods match your exact Minecraft and mod loader version, and inspect Technical "
+                "Details for the missing class/method.");
+        } else if (isTickingCrash) {
+            res.whySummary = crashTr("An entity or block in the loaded world caused an error during a game tick (%1).").arg(reportDesc);
+            res.solutionText = crashTr(
+                "Check Technical Details for the coordinates or entity name, try loading a world backup, or check recently updated "
+                "world/mob mods.");
+        } else if (!rootCause.isEmpty()) {
+            res.whySummary = crashTr("The deepest error reported in the log was: %1").arg(rootCause);
+            res.solutionText = crashTr(
+                "Inspect Technical Details, check recently changed mods or configs, or share the full log via mclo.gs to ask for help.");
+        } else {
+            res.whySummary = crashTr("The game process stopped unexpectedly without a recognized error signature in the log.");
+            res.solutionText =
+                crashTr("Check the full log in the instance folder (logs/latest.log or crash-reports/) or share it via mclo.gs.");
+        }
     }
 
     res.description = !rootCause.isEmpty()

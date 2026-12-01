@@ -11,7 +11,7 @@
 namespace ModUtils {
 
 ModDetails ReadMCModInfo(QByteArray contents);
-ModDetails ReadMCModTOML(QByteArray contents);
+ModDetails ReadMCModTOML(QByteArray contents, bool isNeoForge = false);
 ModDetails ReadFabricModInfo(QByteArray contents);
 ModDetails ReadQuiltModInfo(QByteArray contents);
 ModDetails ReadForgeInfo(QByteArray contents);

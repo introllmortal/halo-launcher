@@ -99,10 +99,18 @@ ModDetails ReadFabricModInfo(QByteArray contents)
         if (object.contains("depends")) {
             auto depends = object.value("depends");
             if (depends.isObject()) {
-                auto obj = depends.toObject();
-                for (auto key : obj.keys()) {
-                    if (key != "fabricloader" && key != "minecraft" && !key.startsWith("fabric-")) {
-                        details.dependencies.append(key);
+                const QJsonObject dependsObject = depends.toObject();
+                for (const QString& key : dependsObject.keys()) {
+                    if (key == QLatin1String("fabricloader") || key == QLatin1String("minecraft") || key == QLatin1String("java")) {
+                        continue;
+                    }
+                    QString normalizedId = key;
+                    if (key.startsWith(QLatin1String("fabric-")) && key != QLatin1String("fabric-api") &&
+                        !key.startsWith(QLatin1String("fabric-language-"))) {
+                        normalizedId = QStringLiteral("fabric-api");
+                    }
+                    if (!details.dependencies.contains(normalizedId)) {
+                        details.dependencies.append(normalizedId);
                     }
                 }
             }
@@ -189,24 +197,25 @@ ModDetails ReadQuiltModInfo(QByteArray contents)
                     details.icon_file = icon.toString();
                 }
             }
-            if (object.contains("depends")) {
-                auto depends = object.value("depends");
+            if (modInfo.contains("depends")) {
+                auto depends = modInfo.value("depends");
                 if (depends.isArray()) {
-                    auto array = depends.toArray();
-                    for (auto obj : array) {
+                    const QJsonArray dependsArray = depends.toArray();
+                    for (const QJsonValue& depEntry : dependsArray) {
                         QString modId;
-                        if (obj.isString()) {
-                            modId = obj.toString();
-                        } else if (obj.isObject()) {
-                            auto objValue = obj.toObject();
-                            modId = objValue.value("id").toString();
-                            if (objValue.contains("optional") && objValue.value("optional").toBool()) {
+                        if (depEntry.isString()) {
+                            modId = depEntry.toString();
+                        } else if (depEntry.isObject()) {
+                            const QJsonObject depObject = depEntry.toObject();
+                            modId = depObject.value("id").toString();
+                            if (depObject.contains("optional") && depObject.value("optional").toBool()) {
                                 continue;
                             }
                         } else {
                             continue;
                         }
-                        if (modId != "minecraft" && !modId.startsWith("quilt_")) {
+                        if (!modId.isEmpty() && modId != QLatin1String("minecraft") && modId != QLatin1String("java") &&
+                            !modId.startsWith(QLatin1String("quilt_")) && !details.dependencies.contains(modId)) {
                             details.dependencies.append(modId);
                         }
                     }
