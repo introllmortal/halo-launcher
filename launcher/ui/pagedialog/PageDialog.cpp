@@ -16,6 +16,7 @@
 #include "PageDialog.h"
 
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QKeyEvent>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -24,10 +25,12 @@
 #include "settings/SettingsObject.h"
 
 #include "ui/widgets/PageContainer.h"
+#include "ui/widgets/UiAnimations.h"
 
-PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent) : QDialog(parent)
+PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent)
+    : QDialog(parent), m_pageProvider(pageProvider)
 {
-    setWindowTitle(pageProvider->dialogTitle());
+    setWindowTitle(pageProvider ? pageProvider->dialogTitle() : QString());
     m_container = new PageContainer(pageProvider, std::move(defaultId), this);
 
     auto* mainLayout = new QVBoxLayout(this);
@@ -43,18 +46,46 @@ PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidge
 
     setLayout(mainLayout);
 
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("&OK"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(tr("&Cancel"));
-    buttons->button(QDialogButtonBox::Help)->setText(tr("Help"));
-    buttons->setContentsMargins(0, 0, 6, 6);
-    m_container->addButtons(buttons);
+    m_buttons = new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    m_buttons->setContentsMargins(0, 0, 6, 6);
+    m_container->addButtons(m_buttons);
+    retranslateUi();
 
-    connect(buttons->button(QDialogButtonBox::Ok), &QPushButton::clicked, this, &PageDialog::accept);
-    connect(buttons->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &PageDialog::reject);
-    connect(buttons->button(QDialogButtonBox::Help), &QPushButton::clicked, m_container, &PageContainer::help);
+    connect(m_buttons->button(QDialogButtonBox::Ok), &QPushButton::clicked, this, &PageDialog::accept);
+    connect(m_buttons->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &PageDialog::reject);
+    connect(m_buttons->button(QDialogButtonBox::Help), &QPushButton::clicked, m_container, &PageContainer::help);
+
+    UiAnimations::installButtonHoverGlow(m_buttons->button(QDialogButtonBox::Ok), 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_buttons->button(QDialogButtonBox::Cancel), 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_buttons->button(QDialogButtonBox::Help), 7.0, 130);
 
     restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("PagedGeometry").toString().toUtf8()));
+}
+
+void PageDialog::retranslateUi()
+{
+    if (m_pageProvider) {
+        setWindowTitle(m_pageProvider->dialogTitle());
+    }
+    if (m_buttons) {
+        if (auto* okBtn = m_buttons->button(QDialogButtonBox::Ok)) {
+            okBtn->setText(tr("&OK"));
+        }
+        if (auto* cancelBtn = m_buttons->button(QDialogButtonBox::Cancel)) {
+            cancelBtn->setText(tr("&Cancel"));
+        }
+        if (auto* helpBtn = m_buttons->button(QDialogButtonBox::Help)) {
+            helpBtn->setText(tr("Help"));
+        }
+    }
+}
+
+void PageDialog::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+    QDialog::changeEvent(event);
 }
 
 void PageDialog::accept()

@@ -34,6 +34,7 @@
  */
 
 #include "CustomCommands.h"
+#include "ui/widgets/SettingsHelpBadges.h"
 #include "ui_CustomCommands.h"
 
 CustomCommands::~CustomCommands()
@@ -45,6 +46,7 @@ CustomCommands::CustomCommands(QWidget* parent) : QWidget(parent), ui(new Ui::Cu
 {
     ui->setupUi(this);
     connect(ui->overrideCheckBox, &QCheckBox::toggled, ui->customCommandsWidget, &QWidget::setEnabled);
+    SettingsHelpBadges::applyToCustomCommands(this);
 }
 
 void CustomCommands::initialize(bool checkable, bool checked, const QString& prelaunch, const QString& wrapper, const QString& postexit)
@@ -61,6 +63,7 @@ void CustomCommands::initialize(bool checkable, bool checked, const QString& pre
 void CustomCommands::retranslate()
 {
     ui->retranslateUi(this);
+    SettingsHelpBadges::applyToCustomCommands(this);
 }
 
 bool CustomCommands::checked() const

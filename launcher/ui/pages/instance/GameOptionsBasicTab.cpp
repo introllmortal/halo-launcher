@@ -20,6 +20,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -31,6 +32,7 @@
 #include <cmath>
 
 #include "minecraft/GameGraphicsAdvisor.h"
+#include "ui/widgets/HelpBadge.h"
 
 namespace {
 
@@ -227,14 +229,32 @@ QWidget* GameOptionsPage::buildBasicTab()
     m_vsyncCheck = new QCheckBox(tr("Use VSync"), displayGroup);
 
     displayForm->addRow(tr("Render Distance:"), m_renderDistSpin);
-    displayForm->addRow(tr("Simulation Distance:"), m_simDistSpin);
-    displayForm->addRow(tr("Entity Distance:"), m_entityDistSpin);
+    displayForm->addRow(HelpBadge::makeLabeledBadgeRow(
+                            tr("Simulation Distance:"),
+                            QCoreApplication::translate(
+                                "HelpTooltip",
+                                "Distance in chunks around the player where redstone, crops, and mobs actively tick."),
+                            m_simDistSpin,
+                            displayGroup),
+                        m_simDistSpin);
+    displayForm->addRow(HelpBadge::makeLabeledBadgeRow(
+                            tr("Entity Distance:"),
+                            QCoreApplication::translate(
+                                "HelpTooltip",
+                                "How far away mobs, animals, and dropped items remain visible (percentage of normal range)."),
+                            m_entityDistSpin,
+                            displayGroup),
+                        m_entityDistSpin);
     displayForm->addRow(tr("Max Framerate (260 = Unlimited):"), m_maxFpsSpin);
     displayForm->addRow(tr("FOV (degrees):"), m_fovSpin);
     displayForm->addRow(tr("Brightness:"), m_gammaSpin);
     displayForm->addRow(tr("GUI Scale:"), m_guiScaleCombo);
     displayForm->addRow(QString(), m_fullscreenCheck);
     displayForm->addRow(QString(), m_vsyncCheck);
+    HelpBadge::attachTo(
+        m_vsyncCheck,
+        QCoreApplication::translate(
+            "HelpTooltip", "Locks frame rate to your monitor's refresh rate to eliminate screen tearing, at a slight input-lag cost."));
     layout->addWidget(displayGroup);
 
     auto* qualityGroup = new QGroupBox(tr("Visual Quality & Details"), container);
@@ -263,8 +283,22 @@ QWidget* GameOptionsPage::buildBasicTab()
     qualityForm->addRow(tr("Graphics Quality:"), m_graphicsCombo);
     qualityForm->addRow(tr("Clouds:"), m_cloudsCombo);
     qualityForm->addRow(tr("Particles:"), m_particlesCombo);
-    qualityForm->addRow(tr("Biome Blend:"), m_biomeBlendCombo);
-    qualityForm->addRow(tr("Mipmap Levels:"), m_mipmapSpin);
+    qualityForm->addRow(HelpBadge::makeLabeledBadgeRow(
+                            tr("Biome Blend:"),
+                            QCoreApplication::translate(
+                                "HelpTooltip",
+                                "Smoothness of grass, foliage, and water color transitions between biomes. Lower improves FPS."),
+                            m_biomeBlendCombo,
+                            qualityGroup),
+                        m_biomeBlendCombo);
+    qualityForm->addRow(HelpBadge::makeLabeledBadgeRow(
+                            tr("Mipmap Levels:"),
+                            QCoreApplication::translate(
+                                "HelpTooltip",
+                                "Pre-filters distant block textures to reduce shimmer and grain. Higher values look cleaner but use more VRAM."),
+                            m_mipmapSpin,
+                            qualityGroup),
+                        m_mipmapSpin);
     qualityForm->addRow(QString(), m_smoothLightingCheck);
     qualityForm->addRow(QString(), m_entityShadowsCheck);
     qualityForm->addRow(QString(), m_viewBobbingCheck);
@@ -364,13 +398,13 @@ void GameOptionsPage::applyPresetValues(const GameGraphicsAdvisor::PresetValues&
     m_vsyncCheck->setChecked(values.vsync);
 
     if (m_sodiumConfigIndex >= 0) {
-        m_leavesCombo->setCurrentText(values.leavesQuality);
-        m_weatherCombo->setCurrentText(values.weatherQuality);
+        setComboData(m_leavesCombo, values.leavesQuality);
+        setComboData(m_weatherCombo, values.weatherQuality);
         m_vignetteCheck->setChecked(values.enableVignette);
         if (values.chunkBuilderThreads > 0) {
             m_chunkThreadsSpin->setValue(values.chunkBuilderThreads);
         }
-        m_deferModeCombo->setCurrentText(values.chunkDeferMode);
+        setComboData(m_deferModeCombo, values.chunkDeferMode);
         m_entityCullCheck->setChecked(values.useEntityCulling);
         m_fogOcclusionCheck->setChecked(values.useFogOcclusion);
         m_blockCullCheck->setChecked(values.useBlockFaceCulling);

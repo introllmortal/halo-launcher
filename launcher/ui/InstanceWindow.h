@@ -78,15 +78,18 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
 
    protected:
     void closeEvent(QCloseEvent*) override;
+    void changeEvent(QEvent* event) override;
 
    private:
     void updateButtons();
+    void retranslateUi();
 
    private:
     LaunchTask* m_proc;
     BaseInstance* m_instance;
     bool m_doNotSave = false;
     PageContainer* m_container = nullptr;
+    QPushButton* m_helpButton = nullptr;
     QPushButton* m_closeButton = nullptr;
     QToolButton* m_launchButton = nullptr;
     QPushButton* m_killButton = nullptr;

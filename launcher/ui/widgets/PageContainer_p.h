@@ -51,11 +51,18 @@ class PageModel : public QAbstractListModel {
             case Qt::DisplayRole:
                 return m_pages.at(index.row())->displayName();
             case Qt::DecorationRole: {
-                QIcon icon = m_pages.at(index.row())->icon();
+                const BasePage* page = m_pages.at(index.row());
+                auto cachedIt = m_iconCache.constFind(page);
+                if (cachedIt != m_iconCache.constEnd()) {
+                    return *cachedIt;
+                }
+                QIcon icon = page->icon();
                 if (icon.isNull())
                     icon = m_emptyIcon;
                 // HACK: fixes icon stretching on windows. TODO: report Qt bug for this
-                return QIcon(icon.pixmap(QSize(48, 48)));
+                QIcon scaledIcon(icon.pixmap(QSize(48, 48)));
+                m_iconCache.insert(page, scaledIcon);
+                return scaledIcon;
             }
         }
         return QVariant();
@@ -65,7 +72,15 @@ class PageModel : public QAbstractListModel {
     {
         beginResetModel();
         m_pages = pages;
+        m_iconCache.clear();
         endResetModel();
+    }
+    void notifyRetranslated()
+    {
+        m_iconCache.clear();
+        if (!m_pages.isEmpty()) {
+            emit dataChanged(index(0), index(m_pages.size() - 1));
+        }
     }
     const QList<BasePage*>& pages() const { return m_pages; }
 
@@ -80,6 +95,7 @@ class PageModel : public QAbstractListModel {
 
     QList<BasePage*> m_pages;
     QIcon m_emptyIcon;
+    mutable QHash<const BasePage*, QIcon> m_iconCache;
 };
 
 class PageView : public QListView {

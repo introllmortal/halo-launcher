@@ -58,5 +58,6 @@ class InstanceSettingsPage : public MinecraftSettingsWidget, public BasePage {
         saveSettings();
         return true;
     }
+    void retranslate() override { MinecraftSettingsWidget::retranslate(); }
     QString helpPage() const override { return "Instance-settings"; }
 };

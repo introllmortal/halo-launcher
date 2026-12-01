@@ -70,8 +70,10 @@ void NetJob::executeNextSubTask()
     if (isRunning() && m_queue.isEmpty() && m_doing.isEmpty() && !m_failed.isEmpty() && m_try < 3) {
         m_try += 1;
         m_failed.removeIf([this](QHash<Task*, Task::Ptr>::iterator task) {
-            // there is no point in retying on 404 Not Found
-            if (static_cast<Net::NetRequest*>(task->get())->replyStatusCode() == 404) {
+            // Non-NetRequest subtasks (e.g., AuthFlow) must not be cast to NetRequest or blindly retried here.
+            auto* netRequest = dynamic_cast<Net::NetRequest*>(task->get());
+            // There is no point in retrying on 404 Not Found.
+            if (!netRequest || netRequest->replyStatusCode() == 404) {
                 return false;
             }
             m_done.remove(task->get());
@@ -133,8 +135,10 @@ auto NetJob::abort() -> bool
 auto NetJob::getFailedActions() -> QList<Net::NetRequest*>
 {
     QList<Net::NetRequest*> failed;
-    for (auto index : m_failed) {
-        failed.push_back(dynamic_cast<Net::NetRequest*>(index.get()));
+    for (auto entry : m_failed) {
+        if (auto* netRequest = dynamic_cast<Net::NetRequest*>(entry.get())) {
+            failed.push_back(netRequest);
+        }
     }
     return failed;
 }
@@ -142,8 +146,10 @@ auto NetJob::getFailedActions() -> QList<Net::NetRequest*>
 auto NetJob::getFailedFiles() -> QList<QString>
 {
     QList<QString> failed;
-    for (auto index : m_failed) {
-        failed.append(static_cast<Net::NetRequest*>(index.get())->url().toString());
+    for (auto entry : m_failed) {
+        if (auto* netRequest = dynamic_cast<Net::NetRequest*>(entry.get())) {
+            failed.append(netRequest->url().toString());
+        }
     }
     return failed;
 }
@@ -159,6 +165,9 @@ bool NetJob::isOnline()
 {
     // check some errors that are ussually associated with the lack of internet
     for (auto job : getFailedActions()) {
+        if (!job) {
+            continue;
+        }
         auto err = job->error();
         if (err != QNetworkReply::HostNotFoundError && err != QNetworkReply::NetworkSessionFailedError) {
             return true;
@@ -178,7 +187,9 @@ void NetJob::emitFailed(QString reason)
         dialog->setAttribute(Qt::WA_DeleteOnClose);
 
         for (const auto& request : failed) {
-            dialog->addFailedRequest(request->url(), request->errorString());
+            if (request) {
+                dialog->addFailedRequest(request->url(), request->errorString());
+            }
         }
 
         dialog->open();

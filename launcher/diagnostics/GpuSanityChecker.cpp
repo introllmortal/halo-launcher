@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <mutex>
 #include "FileSystem.h"
 
 #ifdef Q_OS_WIN
@@ -145,70 +146,55 @@ bool GpuSanityChecker::isSupported()
 
 std::vector<GpuAdapterInfo> GpuSanityChecker::detectAdapters()
 {
-    std::vector<GpuAdapterInfo> adapters;
+    static std::once_flag onceFlag;
+    static std::vector<GpuAdapterInfo> cachedAdapters;
+    std::call_once(onceFlag, []() {
 #ifdef Q_OS_WIN
-    using Microsoft::WRL::ComPtr;
+        using Microsoft::WRL::ComPtr;
 
-    ComPtr<IDXGIFactory1> factory;
-    HRESULT hr = CreateDXGIFactory1(IID_PPV_ARGS(&factory));
-    if (FAILED(hr) || !factory) {
-        return adapters;
-    }
+        ComPtr<IDXGIFactory1> factory;
+        HRESULT hr = CreateDXGIFactory1(IID_PPV_ARGS(&factory));
+        if (FAILED(hr) || !factory) {
+            return;
+        }
 
-    UINT index = 0;
-    ComPtr<IDXGIAdapter1> adapter;
-    while (factory->EnumAdapters1(index, &adapter) != DXGI_ERROR_NOT_FOUND) {
-        if (adapter) {
-            DXGI_ADAPTER_DESC1 desc;
-            if (SUCCEEDED(adapter->GetDesc1(&desc))) {
-                GpuAdapterInfo info;
-                info.name = QString::fromWCharArray(desc.Description);
-                info.vendorId = desc.VendorId;
-                info.deviceId = desc.DeviceId;
-                info.dedicatedVideoMemory = desc.DedicatedVideoMemory;
+        UINT index = 0;
+        ComPtr<IDXGIAdapter1> adapter;
+        while (factory->EnumAdapters1(index, &adapter) != DXGI_ERROR_NOT_FOUND) {
+            if (adapter) {
+                DXGI_ADAPTER_DESC1 desc;
+                if (SUCCEEDED(adapter->GetDesc1(&desc))) {
+                    GpuAdapterInfo info;
+                    info.name = QString::fromWCharArray(desc.Description);
+                    info.vendorId = desc.VendorId;
+                    info.deviceId = desc.DeviceId;
+                    info.dedicatedVideoMemory = desc.DedicatedVideoMemory;
 
-                if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || desc.VendorId == 0x1414) {
-                    info.isSoftware = true;
-                } else {
-                    info.isSoftware = false;
-
-                    if (desc.VendorId == 0x10DE) {
-                        info.isDiscrete = true;
-                        info.isIntegrated = false;
-                    } else if (desc.VendorId == 0x8086) {
-                        if (desc.DedicatedVideoMemory >= 2048ULL * 1024 * 1024) {
-                            info.isDiscrete = true;
-                            info.isIntegrated = false;
-                        } else {
-                            info.isDiscrete = false;
-                            info.isIntegrated = true;
-                        }
-                    } else if (desc.VendorId == 0x1002) {
-                        if (desc.DedicatedVideoMemory >= 2048ULL * 1024 * 1024) {
-                            info.isDiscrete = true;
-                            info.isIntegrated = false;
-                        } else {
-                            info.isDiscrete = false;
-                            info.isIntegrated = true;
-                        }
+                    if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || desc.VendorId == 0x1414) {
+                        info.isSoftware = true;
                     } else {
-                        if (desc.DedicatedVideoMemory >= 2048ULL * 1024 * 1024) {
+                        info.isSoftware = false;
+
+                        if (desc.VendorId == 0x10DE) {
+                            info.isDiscrete = true;
+                            info.isIntegrated = false;
+                        } else if (desc.DedicatedVideoMemory >= 2048ULL * 1024 * 1024) {
                             info.isDiscrete = true;
                             info.isIntegrated = false;
                         } else {
                             info.isDiscrete = false;
                             info.isIntegrated = true;
                         }
-                    }
 
-                    adapters.push_back(info);
+                        cachedAdapters.push_back(info);
+                    }
                 }
             }
+            ++index;
         }
-        ++index;
-    }
 #endif
-    return adapters;
+    });
+    return cachedAdapters;
 }
 
 bool GpuSanityChecker::isDualGpu()

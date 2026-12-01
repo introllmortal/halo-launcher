@@ -16,6 +16,7 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 #include "ui/pages/BasePage.h"
 
 class BasePageProvider {
@@ -26,9 +27,11 @@ class BasePageProvider {
 
 class GenericPageProvider : public BasePageProvider {
     using PageCreator = std::function<BasePage*()>;
+    using TitleProvider = std::function<QString()>;
 
    public:
     explicit GenericPageProvider(const QString& dialogTitle) : m_dialogTitle(dialogTitle) {}
+    explicit GenericPageProvider(TitleProvider titleProvider) : m_titleProvider(std::move(titleProvider)) {}
     virtual ~GenericPageProvider() {}
 
     QList<BasePage*> getPages() override
@@ -39,7 +42,7 @@ class GenericPageProvider : public BasePageProvider {
         }
         return pages;
     }
-    QString dialogTitle() override { return m_dialogTitle; }
+    QString dialogTitle() override { return m_titleProvider ? m_titleProvider() : m_dialogTitle; }
 
     void setDialogTitle(const QString& title) { m_dialogTitle = title; }
     void addPageCreator(PageCreator page) { m_creators.append(page); }
@@ -53,4 +56,5 @@ class GenericPageProvider : public BasePageProvider {
    private:
     QList<PageCreator> m_creators;
     QString m_dialogTitle;
+    TitleProvider m_titleProvider;
 };

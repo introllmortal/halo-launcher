@@ -116,6 +116,7 @@ void TranslationsModel::dlGood()
 {
     qDebug() << "Got translation:" << d->m_downloadingTranslation;
 
+    reloadLocalFiles();
     if (d->m_downloadingTranslation == d->m_selectedLanguage) {
         selectLanguage(d->m_selectedLanguage);
     }

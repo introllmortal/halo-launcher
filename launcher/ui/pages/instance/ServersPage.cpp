@@ -110,6 +110,22 @@ struct Server {
 
     // Data - persistent and automatically updated
     QByteArray m_icon;
+    mutable QByteArray m_cachedIconSource;
+    mutable QIcon m_cachedIcon;
+
+    const QIcon& icon() const
+    {
+        if (m_cachedIcon.isNull() || m_cachedIconSource.size() != m_icon.size() || m_cachedIconSource != m_icon) {
+            m_cachedIconSource = m_icon;
+            QPixmap decodedPixmap;
+            if (!m_icon.isEmpty() && decodedPixmap.loadFromData(m_icon)) {
+                m_cachedIcon = QIcon(decodedPixmap);
+            } else {
+                m_cachedIcon = QIcon();
+            }
+        }
+        return m_cachedIcon;
+    }
 
     // Data - temporary
     std::optional<int> m_currentPlayers;  // nullopt if not calculated/calculating
@@ -310,11 +326,9 @@ class ServersModel : public QAbstractListModel {
         switch (role) {
             case Qt::DecorationRole: {
                 if (column == 0) {
-                    auto& bytes = m_servers[row].m_icon;
-                    if (bytes.size()) {
-                        QPixmap px;
-                        if (px.loadFromData(bytes))
-                            return QIcon(px);
+                    const QIcon& cached = m_servers[row].icon();
+                    if (!cached.isNull()) {
+                        return cached;
                     }
                     return QIcon::fromTheme("unknown_server");
                 } else {

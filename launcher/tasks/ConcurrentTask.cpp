@@ -58,6 +58,9 @@ auto ConcurrentTask::getStepProgress() const -> TaskStepProgressList
 
 void ConcurrentTask::addTask(Task::Ptr task)
 {
+    if (!task) {
+        return;
+    }
     m_queue.append(task);
 }
 
@@ -150,6 +153,10 @@ void ConcurrentTask::executeNextSubTask()
 
 void ConcurrentTask::startSubTask(Task::Ptr next)
 {
+    if (!next) {
+        executeNextSubTask();
+        return;
+    }
     connect(next.get(), &Task::succeeded, this, [this, next]() { subTaskSucceeded(next); });
     connect(next.get(), &Task::failed, this, [this, next](QString msg) { subTaskFailed(next, msg); });
     // this should never happen but if it does, it's better to fail the task than get stuck

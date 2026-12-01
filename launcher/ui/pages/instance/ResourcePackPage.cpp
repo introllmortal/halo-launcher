@@ -110,7 +110,7 @@ ResourcePackPage::ResourcePackPage(MinecraftInstance* instance, ResourcePackFold
 
     if (m_instance) {
         connect(m_instance, &BaseInstance::runningStatusChanged, m_orderPanel, [this](bool) {
-            if (!m_orderPanel) {
+            if (!m_orderPanel || !m_orderViewActive) {
                 return;
             }
             if (!m_orderPanel->hasUnsavedChanges()) {
@@ -151,9 +151,9 @@ void ResourcePackPage::openedImpl()
     ExternalResourcesPage::openedImpl();
     if (m_orderViewActive) {
         ui->actionsToolbar->setVisible(false);
-    }
-    if (m_orderPanel && !m_orderPanel->hasUnsavedChanges()) {
-        m_orderPanel->reload();
+        if (m_orderPanel && !m_orderPanel->hasUnsavedChanges()) {
+            m_orderPanel->reload();
+        }
     }
 }
 

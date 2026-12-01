@@ -964,9 +964,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Custom Technic Client ID
         m_settings->registerSetting("TechnicClientID", "");
 
-        // Init page provider
+        // Init page provider (title evaluated dynamically so translations always apply)
         {
-            m_globalSettingsProvider = std::make_unique<GenericPageProvider>(tr("Settings"));
+            m_globalSettingsProvider = std::make_unique<GenericPageProvider>([]() { return tr("Settings"); });
             m_globalSettingsProvider->addPage<LauncherPage>();
             m_globalSettingsProvider->addPage<LanguagePage>();
             m_globalSettingsProvider->addPage<AppearancePage>();
@@ -1082,6 +1082,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         m_translations.reset(new TranslationsModel("translations"));
         m_translations->downloadIndex();
+        if (logModel) {
+            logModel->setOverflowMessage(
+                tr("Cannot display this log since the log length surpassed %1 lines.").arg(logModel->getMaxLines()));
+        }
         qInfo() << "Your language is" << m_translations->selectedLanguage();
         qInfo() << "<> Translations loaded.";
     }

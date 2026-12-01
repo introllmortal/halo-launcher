@@ -210,4 +210,7 @@ class Resource : public QObject {
     int m_resolution_ticket = 0;
     QString m_size_str;
     qint64 m_size_info;
+    mutable std::optional<bool> m_isMultiHardLink;
+    mutable QString m_cachedSymLinkInstPath;
+    mutable std::optional<bool> m_cachedSymLinkUnder;
 };

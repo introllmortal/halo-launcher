@@ -73,12 +73,14 @@ class ShaderPackPage : public ExternalResourcesPage {
     void toggleShadersEnabled(bool enabled);
 
    private:
-    void refreshShaderState();
+    void refreshShaderState(bool rescanMods = false);
     QString selectedShaderFileName() const;
 
     ShaderPackFolderModel* m_model;
     QPointer<ResourceDownload::ShaderPackDownloadDialog> m_downloadDialog;
     ShaderConfigManager::State m_shaderState;
+    ShaderConfigManager::Backend m_cachedBackend = ShaderConfigManager::Backend::Unknown;
+    bool m_backendCached = false;
     QWidget* m_shaderBar = nullptr;
     QLabel* m_shaderStatusLabel = nullptr;
     QCheckBox* m_enableShadersCheck = nullptr;

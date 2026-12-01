@@ -169,9 +169,12 @@ void InstanceInspector::updateMetadata(BaseInstance* instance, bool animateVisib
     if (m_updatePackButton) {
         const bool canUpdatePack = ManagedPackUpdater::supportsOneStepUpdate(instance);
         const bool hasUpdate = canUpdatePack && instance->hasUpdateAvailable();
-        m_updatePackButton->setProperty("updateAvailable", hasUpdate);
-        m_updatePackButton->style()->unpolish(m_updatePackButton);
-        m_updatePackButton->style()->polish(m_updatePackButton);
+        const QVariant prevProp = m_updatePackButton->property("updateAvailable");
+        if (!prevProp.isValid() || prevProp.toBool() != hasUpdate) {
+            m_updatePackButton->setProperty("updateAvailable", hasUpdate);
+            m_updatePackButton->style()->unpolish(m_updatePackButton);
+            m_updatePackButton->style()->polish(m_updatePackButton);
+        }
         UiAnimations::animateVisibleHeight(m_updatePackButton, canUpdatePack, animateVisibility ? 160 : 0);
     }
 
@@ -216,9 +219,12 @@ void InstanceInspector::updatePlayButtonState()
         return;
     }
     const bool running = m_instance && m_instance->isRunning();
-    m_playButton->setProperty("running", running);
-    m_playButton->style()->unpolish(m_playButton);
-    m_playButton->style()->polish(m_playButton);
+    const QVariant prevRunning = m_playButton->property("running");
+    if (!prevRunning.isValid() || prevRunning.toBool() != running) {
+        m_playButton->setProperty("running", running);
+        m_playButton->style()->unpolish(m_playButton);
+        m_playButton->style()->polish(m_playButton);
+    }
     UiAnimations::setButtonBusyShimmer(m_playButton, running);
 
     if (running) {

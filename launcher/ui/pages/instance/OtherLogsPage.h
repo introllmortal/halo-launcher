@@ -106,4 +106,5 @@ class OtherLogsPage : public QWidget, public BasePage {
 
     LogFormatProxyModel* m_proxy;
     LogModel* m_model;
+    quint64 m_openGeneration = 0;
 };

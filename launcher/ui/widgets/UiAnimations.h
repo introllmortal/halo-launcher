@@ -38,6 +38,9 @@ void setAnimationsEnabledOverride(std::optional<bool> enabled);
 /// Smoothly reveals or collapses a child widget vertically via maximumHeight, restoring QWIDGETSIZE_MAX when done.
 void animateVisibleHeight(QWidget* target, bool show, int durationMs = 160);
 
+/// Plays a brief soft translucent veil fade over a page header when switching pages.
+void animateHeaderFade(QWidget* header, int durationMs = 140);
+
 /// Installs a lightweight translucent hover-glow overlay on a button without disrupting QSS styling or input.
 void installButtonHoverGlow(QAbstractButton* button, qreal borderRadius = 8.0, int durationMs = 140);
 
@@ -46,19 +49,18 @@ class TransitionOverlay final : public QWidget {
     Q_OBJECT
 
    public:
-    static void start(QWidget* container, const QPixmap& previousSnapshot, const QPoint& slideOffset = QPoint(0, 18), int durationMs = 210);
+    static void start(QWidget* container, const QPixmap& previousSnapshot, const QPoint& slideOffset = QPoint(0, 12), int durationMs = 175);
 
    protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
    private:
-    explicit TransitionOverlay(QWidget* container, QPixmap snapshot, QPixmap incomingSnapshot, QPoint slideOffset, int durationMs);
+    explicit TransitionOverlay(QWidget* container, QPixmap snapshot, QPoint slideOffset, int durationMs);
     void finishImmediately();
 
     QPointer<QWidget> m_container;
     QPixmap m_snapshot;
-    QPixmap m_incomingSnapshot;
     QPoint m_slideOffset;
     QVariantAnimation* m_anim = nullptr;
     qreal m_progress = 0.0;

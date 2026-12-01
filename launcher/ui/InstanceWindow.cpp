@@ -44,6 +44,7 @@
 #include <QScrollBar>
 
 #include "ui/widgets/PageContainer.h"
+#include "ui/widgets/UiAnimations.h"
 
 #include "InstancePageProvider.h"
 
@@ -77,10 +78,10 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         horizontalLayout->setObjectName(QStringLiteral("horizontalLayout"));
         horizontalLayout->setContentsMargins(0, 0, 6, 6);
 
-        auto btnHelp = new QPushButton(this);
-        btnHelp->setText(tr("Help"));
-        horizontalLayout->addWidget(btnHelp);
-        connect(btnHelp, &QPushButton::clicked, m_container, &PageContainer::help);
+        m_helpButton = new QPushButton(this);
+        m_helpButton->setText(tr("Help"));
+        horizontalLayout->addWidget(m_helpButton);
+        connect(m_helpButton, &QPushButton::clicked, m_container, &PageContainer::help);
 
         auto spacer = new QSpacerItem(40, 20, QSizePolicy::Expanding, QSizePolicy::Minimum);
         horizontalLayout->addSpacerItem(spacer);
@@ -106,6 +107,11 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         m_closeButton->setText(tr("Close"));
         horizontalLayout->addWidget(m_closeButton);
         connect(m_closeButton, &QPushButton::clicked, this, &QMainWindow::close);
+
+        UiAnimations::installButtonHoverGlow(m_helpButton, 7.0, 130);
+        UiAnimations::installButtonHoverGlow(m_launchButton, 7.0, 130);
+        UiAnimations::installButtonHoverGlow(m_killButton, 7.0, 130);
+        UiAnimations::installButtonHoverGlow(m_closeButton, 7.0, 130);
 
         m_container->addButtons(horizontalLayout);
 
@@ -176,6 +182,35 @@ void InstanceWindow::runningStateChanged(bool running)
     if (running) {
         selectPage("log");
     }
+}
+
+void InstanceWindow::retranslateUi()
+{
+    if (m_instance) {
+        setWindowTitle(tr("Console window for ") + m_instance->name());
+    }
+    if (m_helpButton) {
+        m_helpButton->setText(tr("Help"));
+    }
+    if (m_launchButton) {
+        m_launchButton->setText(tr("&Launch"));
+        m_launchButton->setToolTip(tr("Launch the instance"));
+    }
+    if (m_killButton) {
+        m_killButton->setText(tr("&Kill"));
+        m_killButton->setToolTip(tr("Kill the running instance"));
+    }
+    if (m_closeButton) {
+        m_closeButton->setText(tr("Close"));
+    }
+}
+
+void InstanceWindow::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+    QMainWindow::changeEvent(event);
 }
 
 void InstanceWindow::closeEvent(QCloseEvent* event)

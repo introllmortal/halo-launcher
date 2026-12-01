@@ -41,6 +41,8 @@
 #include "java/JavaInstall.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/java/InstallJavaDialog.h"
+#include "ui/widgets/SettingsHelpBadges.h"
+#include "ui/widgets/UiMotionEffects.h"
 #include "ui_JavaPage.h"
 
 #include <QCheckBox>
@@ -65,17 +67,20 @@ JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
     ui->setupUi(this);
 
     if (BuildConfig.JAVA_DOWNLOADER_ENABLED) {
-        ui->managedJavaList->initialize(new JavaInstallList(this, true));
-        ui->managedJavaList->setResizeOn(2);
-        ui->managedJavaList->selectCurrent();
-        ui->managedJavaList->setEmptyString(tr("No managed Java versions are installed"));
-        ui->managedJavaList->setEmptyErrorString(tr("Couldn't load the managed Java list!"));
+        connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this](int index) {
+            if (index == 1) {
+                ensureManagedJavaInitialized();
+            }
+        });
     } else
         ui->tabWidget->tabBar()->hide();
+
+    UiAnimations::installTabBarSmoothIndicator(ui->tabWidget->tabBar());
 
     connect(ui->btnEnforceGpu, &QPushButton::clicked, this, &JavaPage::enforceGpuClicked);
     connect(ui->btnResetGpu, &QPushButton::clicked, this, &JavaPage::resetGpuClicked);
     updateGpuStatus();
+    SettingsHelpBadges::applyToJavaPage(this);
 
     if (APPLICATION->settings()->getSetting("JavaPath")) {
         connect(APPLICATION->settings()->getSetting("JavaPath").get(), &Setting::SettingChanged, this, &JavaPage::updateGpuStatus);
@@ -91,6 +96,10 @@ void JavaPage::retranslate()
 {
     ui->retranslateUi(this);
     updateGpuStatus();
+    SettingsHelpBadges::applyToJavaPage(this);
+    if (ui->javaSettings) {
+        ui->javaSettings->retranslate();
+    }
 }
 
 bool JavaPage::apply()
@@ -101,8 +110,22 @@ bool JavaPage::apply()
     return true;
 }
 
+void JavaPage::ensureManagedJavaInitialized()
+{
+    if (m_managedJavaInitialized || !BuildConfig.JAVA_DOWNLOADER_ENABLED) {
+        return;
+    }
+    m_managedJavaInitialized = true;
+    ui->managedJavaList->initialize(new JavaInstallList(this, true));
+    ui->managedJavaList->setResizeOn(2);
+    ui->managedJavaList->selectCurrent();
+    ui->managedJavaList->setEmptyString(tr("No managed Java versions are installed"));
+    ui->managedJavaList->setEmptyErrorString(tr("Couldn't load the managed Java list!"));
+}
+
 void JavaPage::on_downloadJavaButton_clicked()
 {
+    ensureManagedJavaInitialized();
     auto jdialog = new Java::InstallDialog({}, nullptr, this);
     jdialog->exec();
     ui->managedJavaList->loadList();
@@ -110,6 +133,7 @@ void JavaPage::on_downloadJavaButton_clicked()
 
 void JavaPage::on_removeJavaButton_clicked()
 {
+    ensureManagedJavaInitialized();
     auto version = ui->managedJavaList->selectedVersion();
     auto dcast = std::dynamic_pointer_cast<JavaInstall>(version);
     if (!dcast) {
@@ -137,6 +161,7 @@ void JavaPage::on_removeJavaButton_clicked()
 }
 void JavaPage::on_refreshJavaButton_clicked()
 {
+    ensureManagedJavaInitialized();
     ui->managedJavaList->loadList();
 }
 

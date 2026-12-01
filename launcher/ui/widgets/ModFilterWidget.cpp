@@ -195,31 +195,18 @@ ModFilterWidget::~ModFilterWidget()
 void ModFilterWidget::loadVersionList()
 {
     m_version_list = APPLICATION->metadataIndex()->get("net.minecraft");
-    if (!m_version_list->isLoaded()) {
-        QEventLoop load_version_list_loop;
-
-        QTimer time_limit_for_list_load;
-        time_limit_for_list_load.setTimerType(Qt::TimerType::CoarseTimer);
-        time_limit_for_list_load.setSingleShot(true);
-        time_limit_for_list_load.callOnTimeout(&load_version_list_loop, &QEventLoop::quit);
-        time_limit_for_list_load.start(4000);
-
-        auto task = m_version_list->getLoadTask();
-
-        connect(task.get(), &Task::failed, [this] {
-            ui->versions->setEnabled(false);
-            ui->showAllVersions->setEnabled(false);
-        });
-        connect(task.get(), &Task::finished, &load_version_list_loop, &QEventLoop::quit);
-
-        if (!task->isRunning())
-            task->start();
-
-        load_version_list_loop.exec();
-        if (time_limit_for_list_load.isActive())
-            time_limit_for_list_load.stop();
-    }
     m_versions_proxy->setSourceModel(m_version_list.get());
+    if (!m_version_list->isLoaded()) {
+        auto task = m_version_list->getLoadTask();
+        if (task) {
+            connect(task.get(), &Task::failed, this, [this] {
+                ui->versions->setEnabled(false);
+                ui->showAllVersions->setEnabled(false);
+            });
+            if (!task->isRunning())
+                task->start();
+        }
+    }
 }
 
 void ModFilterWidget::prepareBasicFilter()

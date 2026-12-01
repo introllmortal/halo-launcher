@@ -74,5 +74,8 @@ class JavaPage : public QWidget, public BasePage {
     void resetGpuClicked();
 
    private:
+    void ensureManagedJavaInitialized();
+
     Ui::JavaPage* ui;
+    bool m_managedJavaInitialized = false;
 };

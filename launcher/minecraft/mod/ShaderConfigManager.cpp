@@ -230,8 +230,13 @@ QString ShaderConfigManager::configPathForBackend(const QString& gameRoot, Backe
 
 ShaderConfigManager::State ShaderConfigManager::loadState(const QString& gameRoot, const QString& modsRoot, QString* errorOut)
 {
+    return loadStateForBackend(gameRoot, detectBackend(gameRoot, modsRoot), errorOut);
+}
+
+ShaderConfigManager::State ShaderConfigManager::loadStateForBackend(const QString& gameRoot, Backend backend, QString* errorOut)
+{
     State state;
-    state.backend = detectBackend(gameRoot, modsRoot);
+    state.backend = backend;
     state.configPath = configPathForBackend(gameRoot, state.backend);
     if (state.backend == Backend::Unknown || state.configPath.isEmpty()) {
         return state;

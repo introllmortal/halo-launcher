@@ -21,6 +21,9 @@ Resource::Resource(QFileInfo fileInfo) : m_size_info(0)
 void Resource::setFile(QFileInfo fileInfo)
 {
     m_file_info = std::move(fileInfo);
+    m_isMultiHardLink.reset();
+    m_cachedSymLinkInstPath.clear();
+    m_cachedSymLinkUnder.reset();
     parseFile();
 }
 
@@ -311,17 +314,25 @@ bool Resource::isSymLinkUnder(const QString& instPath) const
         return true;
     }
 
-    auto instDir = QDir(instPath);
+    if (m_cachedSymLinkUnder.has_value() && m_cachedSymLinkInstPath == instPath) {
+        return *m_cachedSymLinkUnder;
+    }
 
+    auto instDir = QDir(instPath);
     auto relAbsPath = instDir.relativeFilePath(m_file_info.absoluteFilePath());
     auto relCanonPath = instDir.relativeFilePath(m_file_info.canonicalFilePath());
 
-    return relAbsPath != relCanonPath;
+    m_cachedSymLinkInstPath = instPath;
+    m_cachedSymLinkUnder = (relAbsPath != relCanonPath);
+    return *m_cachedSymLinkUnder;
 }
 
 bool Resource::isMoreThanOneHardLink() const
 {
-    return FS::hardLinkCount(m_file_info.absoluteFilePath()) > 1;
+    if (!m_isMultiHardLink.has_value()) {
+        m_isMultiHardLink = FS::hardLinkCount(m_file_info.absoluteFilePath()) > 1;
+    }
+    return *m_isMultiHardLink;
 }
 
 auto Resource::getOriginalFileName() const -> QString

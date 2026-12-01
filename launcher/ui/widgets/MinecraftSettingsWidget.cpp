@@ -37,9 +37,13 @@
 
 #include "MinecraftSettingsWidget.h"
 #include "modplatform/ModIndex.h"
+#include "ui/widgets/SettingsHelpBadges.h"
+#include "ui/widgets/UiMotionEffects.h"
 #include "ui_MinecraftSettingsWidget.h"
 
 #include <QFileDialog>
+#include <QPointer>
+#include <QTimer>
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
@@ -84,11 +88,27 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
 
         m_quickPlaySingleplayer = m_instance->traits().contains("feature:is_quick_play_singleplayer");
         if (m_quickPlaySingleplayer) {
-            auto worlds = m_instance->worldList();
-            worlds->update();
-            for (const auto& world : worlds->allWorlds()) {
-                m_ui->worldsCb->addItem(world.folderName());
+            const QString configuredWorld = m_instance->settings()->get("JoinWorldOnLaunch").toString();
+            if (!configuredWorld.isEmpty()) {
+                m_ui->worldsCb->addItem(configuredWorld);
             }
+            QPointer<MinecraftSettingsWidget> selfPtr(this);
+            QTimer::singleShot(0, this, [selfPtr]() {
+                if (!selfPtr || !selfPtr->m_instance) {
+                    return;
+                }
+                auto worlds = selfPtr->m_instance->worldList();
+                worlds->update();
+                const QString selectedWorld = selfPtr->m_ui->worldsCb->currentText();
+                const QSignalBlocker blocker(selfPtr->m_ui->worldsCb);
+                selfPtr->m_ui->worldsCb->clear();
+                for (const auto& world : worlds->allWorlds()) {
+                    selfPtr->m_ui->worldsCb->addItem(world.folderName());
+                }
+                if (!selectedWorld.isEmpty()) {
+                    selfPtr->m_ui->worldsCb->setCurrentText(selectedWorld);
+                }
+            });
         } else {
             m_ui->worldsCb->hide();
             m_ui->worldJoinButton->hide();
@@ -146,6 +166,8 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
     connect(m_ui->useNativeGLFWCheck, &QAbstractButton::toggled, m_ui->lineEditGLFWPath, &QWidget::setEnabled);
 
     loadSettings();
+    SettingsHelpBadges::applyToMinecraftSettings(this);
+    UiAnimations::installTabBarSmoothIndicator(m_ui->settingsTabs->tabBar());
 }
 
 MinecraftSettingsWidget::~MinecraftSettingsWidget()
@@ -598,4 +620,31 @@ void MinecraftSettingsWidget::selectDataPacksFolder()
 
     m_ui->dataPacksPathEdit->setText(path);
     m_instance->settings()->set("GlobalDataPacksPath", path);
+}
+
+void MinecraftSettingsWidget::retranslate()
+{
+    m_ui->retranslateUi(this);
+
+    if (m_instance != nullptr) {
+        m_ui->showGameTime->setText(tr("Show time &playing this instance"));
+        m_ui->recordGameTime->setText(tr("&Record time playing this instance"));
+        m_ui->maximizedWarning->setText(
+            tr("<span style=\" font-weight:600; color:#f5c211;\">Warning</span><span style=\" color:#f5c211;\">: The maximized option is "
+               "not fully supported on this Minecraft version.</span>"));
+        if (m_javaSettings) {
+            m_javaSettings->retranslate();
+        }
+    }
+
+    if (!(APPLICATION->capabilities() & Application::SupportsGameMode)) {
+        m_ui->enableFeralGamemodeCheck->setToolTip(tr("Feral Interactive's GameMode could not be found on your system."));
+    }
+    if (!(APPLICATION->capabilities() & Application::SupportsMangoHud)) {
+        m_ui->enableMangoHud->setToolTip(tr("MangoHud could not be found on your system."));
+    }
+
+    m_ui->customCommands->retranslate();
+    m_ui->environmentVariables->retranslate();
+    SettingsHelpBadges::applyToMinecraftSettings(this);
 }

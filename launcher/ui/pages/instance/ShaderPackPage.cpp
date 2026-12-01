@@ -105,17 +105,16 @@ ShaderPackPage::ShaderPackPage(MinecraftInstance* instance, ShaderPackFolderMode
     connect(m_setActiveBtn, &QPushButton::clicked, this, &ShaderPackPage::setSelectedShaderActive);
     connect(m_configureBtn, &QPushButton::clicked, this, &ShaderPackPage::configureSelectedShader);
     connect(ui->treeView->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            [this](const QItemSelection&, const QItemSelection&) { refreshShaderState(); });
+            [this](const QItemSelection&, const QItemSelection&) { refreshShaderState(false); });
     if (m_model) {
-        connect(m_model, &QAbstractItemModel::dataChanged, this, [this](const QModelIndex&, const QModelIndex&) { refreshShaderState(); });
-        connect(m_model, &QAbstractItemModel::modelReset, this, [this]() { refreshShaderState(); });
-        connect(m_model, &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int, int) { refreshShaderState(); });
-        connect(m_model, &QAbstractItemModel::rowsRemoved, this, [this](const QModelIndex&, int, int) { refreshShaderState(); });
+        connect(m_model, &QAbstractItemModel::dataChanged, this, [this](const QModelIndex&, const QModelIndex&) { refreshShaderState(false); });
+        connect(m_model, &QAbstractItemModel::modelReset, this, [this]() { refreshShaderState(true); });
+        connect(m_model, &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int, int) { refreshShaderState(true); });
+        connect(m_model, &QAbstractItemModel::rowsRemoved, this, [this](const QModelIndex&, int, int) { refreshShaderState(true); });
     }
     if (m_instance) {
-        connect(m_instance, &BaseInstance::runningStatusChanged, this, [this](bool) { refreshShaderState(); });
+        connect(m_instance, &BaseInstance::runningStatusChanged, this, [this](bool) { refreshShaderState(false); });
     }
-    refreshShaderState();
 }
 
 void ShaderPackPage::downloadShaderPack()
@@ -309,7 +308,7 @@ void ShaderPackPage::changeShaderPackVersion()
 void ShaderPackPage::openedImpl()
 {
     ExternalResourcesPage::openedImpl();
-    refreshShaderState();
+    refreshShaderState(true);
 }
 
 QString ShaderPackPage::selectedShaderFileName() const
@@ -329,14 +328,19 @@ QString ShaderPackPage::selectedShaderFileName() const
     return rawName.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive) ? rawName.left(rawName.size() - 9) : rawName;
 }
 
-void ShaderPackPage::refreshShaderState()
+void ShaderPackPage::refreshShaderState(bool rescanMods)
 {
     if (!m_shaderBar || !m_instance) {
         return;
     }
     auto* mcInst = dynamic_cast<MinecraftInstance*>(m_instance);
     const QString modsRoot = mcInst ? mcInst->modsRoot() : QString();
-    m_shaderState = ShaderConfigManager::loadState(m_instance->gameRoot(), modsRoot);
+    if (rescanMods || !m_backendCached) {
+        m_cachedBackend = ShaderConfigManager::detectBackend(m_instance->gameRoot(), modsRoot);
+        m_backendCached = true;
+    }
+    // Load config directly using cached backend when known so selection changes never rescan mods/.
+    m_shaderState = ShaderConfigManager::loadStateForBackend(m_instance->gameRoot(), m_cachedBackend);
 
     const bool running = m_instance->isRunning();
     const bool hasBackend = m_shaderState.backend != ShaderConfigManager::Backend::Unknown;

@@ -38,6 +38,7 @@
 
 #include "LauncherPage.h"
 #include "ui_LauncherPage.h"
+#include "ui/widgets/SettingsHelpBadges.h"
 
 #include <QDir>
 #include <QFileDialog>
@@ -76,6 +77,7 @@ LauncherPage::LauncherPage(QWidget* parent) : QWidget(parent), ui(new Ui::Launch
     ui->sortingModeGroup->setId(ui->sortByPlaytimeBtn, Sort_Playtime);
 
     loadSettings();
+    SettingsHelpBadges::applyToLauncherPage(this);
 
     ui->updateSettingsBox->setHidden(!APPLICATION->updater());
 }
@@ -311,4 +313,5 @@ void LauncherPage::loadSettings()
 void LauncherPage::retranslate()
 {
     ui->retranslateUi(this);
+    SettingsHelpBadges::applyToLauncherPage(this);
 }

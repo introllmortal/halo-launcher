@@ -21,13 +21,14 @@
 #include <QtMath>
 
 namespace {
-constexpr qreal kHoverDurationMs = 150.0;
+constexpr qreal kHoverInDurationMs = 130.0;
+constexpr qreal kHoverOutDurationMs = 165.0;
 constexpr qreal kSelectDurationMs = 160.0;
-constexpr qreal kPressDurationMs = 90.0;
+constexpr qreal kPressDurationMs = 85.0;
 
 qreal easeChannel(qreal t)
 {
-    static const QEasingCurve curve(QEasingCurve::InOutCubic);
+    static const QEasingCurve curve(QEasingCurve::OutCubic);
     return curve.valueForProgress(qBound<qreal>(0.0, t, 1.0));
 }
 
@@ -137,7 +138,8 @@ bool InstanceCardAnimator::step(qint64 dtMs, QList<QModelIndex>& outDirtyIndices
         }
 
         bool changed = false;
-        changed |= stepChannel(entry.hover, entry.hoverTarget, dtMs, kHoverDurationMs);
+        const qreal hoverDur = (entry.hoverTarget > entry.hover) ? kHoverInDurationMs : kHoverOutDurationMs;
+        changed |= stepChannel(entry.hover, entry.hoverTarget, dtMs, hoverDur);
         changed |= stepChannel(entry.select, entry.selectTarget, dtMs, kSelectDurationMs);
         changed |= stepChannel(entry.press, entry.pressTarget, dtMs, kPressDurationMs);
 

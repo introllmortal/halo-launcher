@@ -48,6 +48,7 @@
 #include <QDirIterator>
 #include <QFileSystemWatcher>
 #include <QShortcut>
+#include <QTimer>
 #include <QUrl>
 
 OtherLogsPage::OtherLogsPage(QString id, QString displayName, QString helpPage, BaseInstance* instance, QWidget* parent)
@@ -151,6 +152,7 @@ void OtherLogsPage::retranslate()
 
 void OtherLogsPage::openedImpl()
 {
+    const quint64 openGen = ++m_openGeneration;
     const QStringList failedPaths = m_watcher.addPaths(m_logSearchPaths);
 
     for (const QString& path : m_logSearchPaths) {
@@ -160,11 +162,16 @@ void OtherLogsPage::openedImpl()
             qDebug() << "Started watching" << path;
     }
 
-    populateSelectLogBox();
+    QTimer::singleShot(0, this, [this, openGen]() {
+        if (openGen == m_openGeneration) {
+            populateSelectLogBox();
+        }
+    });
 }
 
 void OtherLogsPage::closedImpl()
 {
+    ++m_openGeneration;
     const QStringList failedPaths = m_watcher.removePaths(m_logSearchPaths);
 
     for (const QString& path : m_logSearchPaths) {
@@ -255,10 +262,11 @@ void OtherLogsPage::reload()
 
     QFile file(FS::PathCombine(m_basePath, m_currentFile));
     if (!file.open(QFile::ReadOnly)) {
+        const QString failedName = m_currentFile;
         setControlsEnabled(false);
         ui->btnReload->setEnabled(true);  // allow reload
         m_currentFile = QString();
-        QMessageBox::critical(this, tr("Error"), tr("Unable to open %1 for reading: %2").arg(m_currentFile, file.errorString()));
+        QMessageBox::critical(this, tr("Error"), tr("Unable to open %1 for reading: %2").arg(failedName, file.errorString()));
     } else {
         auto setPlainText = [this](const QString& text) {
             QTextDocument* doc = ui->text->document();
@@ -312,20 +320,22 @@ void OtherLogsPage::reload()
         m_model->clear();
         if (file.fileName().endsWith(".gz")) {
             QString line;
-            auto error = GZip::readGzFileByBlocks(&file, [&line, handleLine](const QByteArray& d) {
-                auto block = d;
-                int newlineIndex = block.indexOf('\n');
+            auto error = GZip::readGzFileByBlocks(&file, [&line, handleLine](const QByteArray& chunk) {
+                qsizetype startPos = 0;
+                qsizetype newlineIndex = chunk.indexOf('\n', startPos);
                 while (newlineIndex != -1) {
-                    line += QString::fromUtf8(block).left(newlineIndex);
-                    block.remove(0, newlineIndex + 1);
+                    line += QString::fromUtf8(chunk.constData() + startPos, newlineIndex - startPos);
+                    startPos = newlineIndex + 1;
                     if (handleLine(line)) {
                         line.clear();
                         return false;
                     }
                     line.clear();
-                    newlineIndex = block.indexOf('\n');
+                    newlineIndex = chunk.indexOf('\n', startPos);
                 }
-                line += QString::fromUtf8(block);
+                if (startPos < chunk.size()) {
+                    line += QString::fromUtf8(chunk.constData() + startPos, chunk.size() - startPos);
+                }
                 return true;
             });
             if (!error.isEmpty()) {

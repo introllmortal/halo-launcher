@@ -203,6 +203,9 @@ void PageContainer::createUI()
 
 void PageContainer::retranslate()
 {
+    if (m_model) {
+        m_model->notifyRetranslated();
+    }
     if (m_currentPage) {
         m_header->setText(m_currentPage->displayName());
     }
@@ -257,7 +260,8 @@ void PageContainer::showPage(int row)
 
     if (!snapshot.isNull()) {
         const int slideY = (previousRow < row) ? -18 : 18;
-        UiAnimations::TransitionOverlay::start(m_pageHost, snapshot, QPoint(0, slideY), 210);
+        UiAnimations::TransitionOverlay::start(m_pageHost, snapshot, QPoint(0, slideY), 175);
+        UiAnimations::animateHeaderFade(m_header, 140);
     }
 }
 

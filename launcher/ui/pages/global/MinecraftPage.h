@@ -60,4 +60,5 @@ class MinecraftPage : public MinecraftSettingsWidget, public BasePage {
         saveSettings();
         return true;
     }
+    void retranslate() override { MinecraftSettingsWidget::retranslate(); }
 };

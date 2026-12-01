@@ -19,11 +19,17 @@
 
 #include <QAbstractButton>
 #include <QEasingCurve>
+#include <QElapsedTimer>
 #include <QEvent>
+#include <QHoverEvent>
 #include <QLinearGradient>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPropertyAnimation>
+#include <QRadialGradient>
 #include <QVariantAnimation>
+#include <QtMath>
 
 #include "Application.h"
 #include "settings/SettingsObject.h"
@@ -39,6 +45,7 @@ std::optional<bool> g_animationsOverride;
 constexpr auto kHeightAnimObjectName = "_haloHeightAnim";
 constexpr auto kOverlayObjectName = "HaloTransitionOverlay";
 constexpr auto kGlowOverlayObjectName = "HaloHoverGlowOverlay";
+constexpr auto kHeaderFadeOverlayName = "HaloHeaderFadeOverlay";
 
 class HoverGlowOverlay final : public QWidget {
    public:
@@ -51,8 +58,9 @@ class HoverGlowOverlay final : public QWidget {
         setGeometry(button->rect());
         hide();
 
+        button->setAttribute(Qt::WA_Hover, true);
         m_anim = new QVariantAnimation(this);
-        m_anim->setEasingCurve(QEasingCurve::InOutCubic);
+        m_anim->setEasingCurve(QEasingCurve::OutCubic);
         connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
             m_progress = value.toReal();
             update();
@@ -60,6 +68,7 @@ class HoverGlowOverlay final : public QWidget {
         connect(m_anim, &QVariantAnimation::finished, this, [this]() {
             if (m_progress <= 0.005) {
                 m_progress = 0.0;
+                m_hasCursor = false;
                 hide();
             }
         });
@@ -78,10 +87,28 @@ class HoverGlowOverlay final : public QWidget {
                 setGeometry(m_button->rect());
                 break;
             case QEvent::Enter:
-                animateTo(m_button->isEnabled() ? 1.0 : 0.0);
+                animateTo(m_button->isEnabled() ? 1.0 : 0.0, m_durationMs, QEasingCurve::OutCubic);
                 break;
+            case QEvent::HoverMove: {
+                auto* hoverEv = static_cast<QHoverEvent*>(event);
+                m_cursorPos = hoverEv->position();
+                m_hasCursor = true;
+                if (m_progress > 0.005 && m_button->isEnabled()) {
+                    update();
+                }
+                break;
+            }
+            case QEvent::MouseMove: {
+                auto* mouseEv = static_cast<QMouseEvent*>(event);
+                m_cursorPos = mouseEv->position();
+                m_hasCursor = true;
+                if (m_progress > 0.005 && m_button->isEnabled()) {
+                    update();
+                }
+                break;
+            }
             case QEvent::Leave:
-                animateTo(0.0);
+                animateTo(0.0, qMax(m_durationMs, 210), QEasingCurve::OutQuad);
                 break;
             case QEvent::EnabledChange:
                 if (!m_button->isEnabled()) {
@@ -109,16 +136,35 @@ class HoverGlowOverlay final : public QWidget {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, true);
 
+        QPainterPath clipPath;
+        clipPath.addRoundedRect(bounds, m_radius, m_radius);
+
+        painter.save();
+        painter.setClipPath(clipPath);
+
+        const QPointF spotlightCenter = m_hasCursor ? m_cursorPos : bounds.center();
+        const qreal spotlightRadius = qMax<qreal>(44.0, bounds.width() * 0.65);
+        QRadialGradient spotlight(spotlightCenter, spotlightRadius);
+        spotlight.setColorAt(0.0, QColor(56, 189, 248, qRound(54.0 * m_progress)));
+        spotlight.setColorAt(0.6, QColor(56, 189, 248, qRound(18.0 * m_progress)));
+        spotlight.setColorAt(1.0, QColor(56, 189, 248, 0));
+        painter.fillPath(clipPath, spotlight);
+
         QLinearGradient sheen(bounds.topLeft(), bounds.bottomLeft());
-        sheen.setColorAt(0.0, QColor(255, 255, 255, qRound(26.0 * m_progress)));
-        sheen.setColorAt(1.0, QColor(255, 255, 255, qRound(6.0 * m_progress)));
-        painter.setPen(QPen(QColor(255, 255, 255, qRound(44.0 * m_progress)), 1.0));
-        painter.setBrush(sheen);
+        sheen.setColorAt(0.0, QColor(255, 255, 255, qRound(28.0 * m_progress)));
+        sheen.setColorAt(0.5, QColor(255, 255, 255, qRound(6.0 * m_progress)));
+        sheen.setColorAt(1.0, QColor(255, 255, 255, 0));
+        painter.fillPath(clipPath, sheen);
+        painter.restore();
+
+        // Delicate cyan rim + top specular edge highlight
+        painter.setPen(QPen(QColor(56, 189, 248, qRound(92.0 * m_progress)), 1.0));
+        painter.setBrush(Qt::NoBrush);
         painter.drawRoundedRect(bounds, m_radius, m_radius);
     }
 
    private:
-    void animateTo(qreal target)
+    void animateTo(qreal target, int baseDurationMs, QEasingCurve::Type curve)
     {
         if (!animationsEnabled() || !m_button || !m_button->isVisible()) {
             resetImmediately();
@@ -136,7 +182,8 @@ class HoverGlowOverlay final : public QWidget {
             show();
             raise();
         }
-        const int scaledDuration = qMax(16, qRound(static_cast<qreal>(m_durationMs) * qAbs(target - m_progress)));
+        const int scaledDuration = qMax(16, qRound(static_cast<qreal>(baseDurationMs) * qAbs(target - m_progress)));
+        m_anim->setEasingCurve(curve);
         m_anim->setDuration(scaledDuration);
         m_anim->setStartValue(m_progress);
         m_anim->setEndValue(target);
@@ -149,6 +196,7 @@ class HoverGlowOverlay final : public QWidget {
             m_anim->stop();
         }
         m_progress = 0.0;
+        m_hasCursor = false;
         hide();
     }
 
@@ -157,17 +205,29 @@ class HoverGlowOverlay final : public QWidget {
     int m_durationMs = 140;
     QVariantAnimation* m_anim = nullptr;
     qreal m_progress = 0.0;
+    QPointF m_cursorPos;
+    bool m_hasCursor = false;
 };
 
 bool osClientAreaAnimationsEnabled()
 {
 #ifdef Q_OS_WIN
-    BOOL enabled = TRUE;
-    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0)) {
-        return enabled != FALSE;
+    // Cache SPI_GETCLIENTAREAANIMATION briefly so paint/hover loops never hit User32 per frame.
+    static QElapsedTimer cacheTimer;
+    static bool initialized = false;
+    static bool cachedValue = true;
+    if (!initialized || cacheTimer.elapsed() >= 5000) {
+        BOOL enabled = TRUE;
+        if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0)) {
+            cachedValue = (enabled != FALSE);
+        }
+        cacheTimer.restart();
+        initialized = true;
     }
-#endif
+    return cachedValue;
+#else
     return true;
+#endif
 }
 
 void cancelActiveHeightAnimation(QWidget* target)
@@ -286,6 +346,83 @@ void installButtonHoverGlow(QAbstractButton* button, qreal borderRadius, int dur
     new HoverGlowOverlay(button, borderRadius, durationMs);
 }
 
+void animateHeaderFade(QWidget* header, int durationMs)
+{
+    if (!header || durationMs <= 0 || !animationsEnabled() || !header->isVisible() || header->rect().isEmpty()) {
+        return;
+    }
+    if (auto* existing = header->findChild<QWidget*>(kHeaderFadeOverlayName, Qt::FindDirectChildrenOnly)) {
+        existing->setObjectName(QString());
+        existing->hide();
+        existing->deleteLater();
+    }
+
+    auto* veil = new QWidget(header);
+    veil->setObjectName(kHeaderFadeOverlayName);
+    veil->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    veil->setAttribute(Qt::WA_NoSystemBackground, true);
+    veil->setGeometry(header->rect());
+
+    QColor veilColor = header->palette().color(QPalette::Window);
+    if (!veilColor.isValid()) {
+        veilColor = QColor(15, 18, 28);
+    }
+
+    auto* anim = new QVariantAnimation(veil);
+    anim->setDuration(durationMs);
+    anim->setEasingCurve(QEasingCurve::OutCubic);
+    anim->setStartValue(0.42);
+    anim->setEndValue(0.0);
+
+    class VeilPainter final : public QObject {
+       public:
+        VeilPainter(QWidget* owner, QColor baseColor) : QObject(owner), m_owner(owner), m_color(baseColor)
+        {
+            owner->installEventFilter(this);
+        }
+
+        void setAlpha(qreal alpha)
+        {
+            m_alpha = qBound<qreal>(0.0, alpha, 1.0);
+            if (m_owner) {
+                m_owner->update();
+            }
+        }
+
+       protected:
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (watched == m_owner && event->type() == QEvent::Paint && m_alpha > 0.005) {
+                QPainter painter(m_owner);
+                QColor fill = m_color;
+                fill.setAlphaF(m_alpha);
+                painter.fillRect(m_owner->rect(), fill);
+                return true;
+            }
+            return QObject::eventFilter(watched, event);
+        }
+
+       private:
+        QPointer<QWidget> m_owner;
+        QColor m_color;
+        qreal m_alpha = 0.42;
+    };
+
+    auto* veilPainter = new VeilPainter(veil, veilColor);
+    QObject::connect(anim, &QVariantAnimation::valueChanged, veil, [veilPainter](const QVariant& value) {
+        veilPainter->setAlpha(value.toReal());
+    });
+    QObject::connect(anim, &QVariantAnimation::finished, veil, [veil]() {
+        veil->setObjectName(QString());
+        veil->hide();
+        veil->deleteLater();
+    });
+
+    veil->show();
+    veil->raise();
+    anim->start();
+}
+
 void TransitionOverlay::start(QWidget* container, const QPixmap& previousSnapshot, const QPoint& slideOffset, int durationMs)
 {
     if (!container) {
@@ -300,20 +437,12 @@ void TransitionOverlay::start(QWidget* container, const QPixmap& previousSnapsho
         return;
     }
 
-    const QPixmap incomingSnapshot = container->grab();
-    new TransitionOverlay(container, previousSnapshot, incomingSnapshot, slideOffset, durationMs);
+    // Do not grab the incoming widget: let Qt paint the live container underneath while only fading/sliding out the outgoing snapshot.
+    new TransitionOverlay(container, previousSnapshot, slideOffset, durationMs);
 }
 
-TransitionOverlay::TransitionOverlay(QWidget* container,
-                                     QPixmap snapshot,
-                                     QPixmap incomingSnapshot,
-                                     QPoint slideOffset,
-                                     int durationMs)
-    : QWidget(container)
-    , m_container(container)
-    , m_snapshot(std::move(snapshot))
-    , m_incomingSnapshot(std::move(incomingSnapshot))
-    , m_slideOffset(slideOffset)
+TransitionOverlay::TransitionOverlay(QWidget* container, QPixmap snapshot, QPoint slideOffset, int durationMs)
+    : QWidget(container), m_container(container), m_snapshot(std::move(snapshot)), m_slideOffset(slideOffset)
 {
     setObjectName(kOverlayObjectName);
     setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -325,7 +454,7 @@ TransitionOverlay::TransitionOverlay(QWidget* container,
     m_anim->setDuration(durationMs);
     m_anim->setStartValue(0.0);
     m_anim->setEndValue(1.0);
-    m_anim->setEasingCurve(QEasingCurve::OutQuart);
+    m_anim->setEasingCurve(QEasingCurve::OutQuint);
 
     connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
         m_progress = value.toReal();
@@ -355,23 +484,12 @@ void TransitionOverlay::paintEvent(QPaintEvent*)
     QPainter painter(this);
     painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
-    if (m_container) {
-        painter.fillRect(rect(), m_container->palette().window());
-    }
-
-    const qreal outOpacity = qBound(0.0, 1.0 - m_progress, 1.0);
+    const qreal outOpacity = qBound<qreal>(0.0, qPow(qMax<qreal>(0.0, 1.0 - m_progress), 1.4), 1.0);
     if (outOpacity > 0.005) {
         painter.setOpacity(outOpacity);
-        const QPointF outOffset(static_cast<qreal>(m_slideOffset.x()) * m_progress, static_cast<qreal>(m_slideOffset.y()) * m_progress);
+        const QPointF outOffset(-static_cast<qreal>(m_slideOffset.x()) * m_progress * 0.45,
+                                -static_cast<qreal>(m_slideOffset.y()) * m_progress * 0.45);
         painter.drawPixmap(rect().translated(outOffset.toPoint()), m_snapshot);
-    }
-
-    if (!m_incomingSnapshot.isNull()) {
-        const qreal inOpacity = qBound(0.0, m_progress, 1.0);
-        painter.setOpacity(inOpacity);
-        const qreal remain = 1.0 - m_progress;
-        const QPointF inOffset(-static_cast<qreal>(m_slideOffset.x()) * remain, -static_cast<qreal>(m_slideOffset.y()) * remain);
-        painter.drawPixmap(rect().translated(inOffset.toPoint()), m_incomingSnapshot);
     }
 }
 

@@ -25,8 +25,10 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollBar>
+#include <QTabBar>
 #include <QVariantAnimation>
 #include <QWheelEvent>
+#include <QtMath>
 
 #include "UiAnimations.h"
 
@@ -34,6 +36,7 @@ namespace UiAnimations {
 
 namespace {
 constexpr auto kActiveIndicatorName = "HaloListActiveIndicator";
+constexpr auto kTabBarIndicatorName = "HaloTabBarIndicator";
 constexpr auto kSmoothScrollFilterName = "HaloSmoothScrollFilter";
 constexpr auto kBusyShimmerName = "HaloBusyShimmerOverlay";
 
@@ -47,10 +50,19 @@ class ListActiveIndicatorOverlay final : public QWidget {
         setGeometry(view->viewport()->rect());
 
         m_anim = new QVariantAnimation(this);
-        m_anim->setDuration(175);
-        m_anim->setEasingCurve(QEasingCurve::OutCubic);
+        m_anim->setDuration(210);
+        m_anim->setEasingCurve(QEasingCurve::OutQuint);
         connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-            m_currentRect = value.toRectF();
+            const qreal travel = value.toReal();
+            QRectF lerped(
+                m_startRect.x() + (m_targetRect.x() - m_startRect.x()) * travel,
+                m_startRect.y() + (m_targetRect.y() - m_startRect.y()) * travel,
+                m_startRect.width() + (m_targetRect.width() - m_startRect.width()) * travel,
+                m_startRect.height() + (m_targetRect.height() - m_startRect.height()) * travel);
+            // Subtle liquid vertical stretch mid-flight when hopping rows
+            const qreal stretch = qSin(M_PI * qBound<qreal>(0.0, travel, 1.0)) * qMin<qreal>(12.0, qAbs(m_targetRect.center().y() - m_startRect.center().y()) * 0.22);
+            lerped.adjust(0.0, -stretch * 0.5, 0.0, stretch * 0.5);
+            m_currentRect = lerped;
             update();
         });
 
@@ -91,9 +103,14 @@ class ListActiveIndicatorOverlay final : public QWidget {
         if (!accent.isValid()) {
             accent = QColor(56, 189, 248);
         }
+        QColor halo = accent;
+        halo.setAlpha(60);
         painter.setPen(Qt::NoPen);
+        painter.setBrush(halo);
+        painter.drawRoundedRect(m_currentRect.adjusted(-1.5, -1.5, 1.5, 1.5), 3.0, 3.0);
+
         painter.setBrush(accent);
-        painter.drawRoundedRect(m_currentRect, 1.5, 1.5);
+        painter.drawRoundedRect(m_currentRect, 1.75, 1.75);
     }
 
    private:
@@ -119,19 +136,141 @@ class ListActiveIndicatorOverlay final : public QWidget {
 
         if (!animate || !animationsEnabled() || m_currentRect.isEmpty()) {
             m_anim->stop();
+            m_startRect = target;
+            m_targetRect = target;
             m_currentRect = target;
             update();
             return;
         }
 
         m_anim->stop();
-        m_anim->setStartValue(m_currentRect);
-        m_anim->setEndValue(target);
+        m_startRect = m_currentRect;
+        m_targetRect = target;
+        m_anim->setStartValue(0.0);
+        m_anim->setEndValue(1.0);
         m_anim->start();
     }
 
     QPointer<QAbstractItemView> m_view;
     QVariantAnimation* m_anim = nullptr;
+    QRectF m_startRect;
+    QRectF m_targetRect;
+    QRectF m_currentRect;
+    bool m_visible = false;
+};
+
+class TabBarIndicatorOverlay final : public QWidget {
+   public:
+    explicit TabBarIndicatorOverlay(QTabBar* tabBar) : QWidget(tabBar), m_tabBar(tabBar)
+    {
+        setObjectName(kTabBarIndicatorName);
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        setAttribute(Qt::WA_NoSystemBackground, true);
+        setGeometry(tabBar->rect());
+
+        m_anim = new QVariantAnimation(this);
+        m_anim->setDuration(210);
+        m_anim->setEasingCurve(QEasingCurve::OutQuint);
+        connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            const qreal travel = value.toReal();
+            QRectF lerped(
+                m_startRect.x() + (m_targetRect.x() - m_startRect.x()) * travel,
+                m_startRect.y() + (m_targetRect.y() - m_startRect.y()) * travel,
+                m_startRect.width() + (m_targetRect.width() - m_startRect.width()) * travel,
+                m_startRect.height() + (m_targetRect.height() - m_startRect.height()) * travel);
+            const qreal stretch =
+                qSin(M_PI * qBound<qreal>(0.0, travel, 1.0)) * qMin<qreal>(14.0, qAbs(m_targetRect.center().x() - m_startRect.center().x()) * 0.18);
+            lerped.adjust(-stretch * 0.5, 0.0, stretch * 0.5, 0.0);
+            m_currentRect = lerped;
+            update();
+        });
+
+        tabBar->installEventFilter(this);
+        connect(tabBar, &QTabBar::currentChanged, this, [this](int) { syncToCurrent(true); });
+        connect(tabBar, &QTabBar::tabMoved, this, [this](int, int) { syncToCurrent(false); });
+        syncToCurrent(false);
+        show();
+        raise();
+    }
+
+   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (m_tabBar && watched == m_tabBar) {
+            switch (event->type()) {
+                case QEvent::Resize:
+                case QEvent::LayoutRequest:
+                case QEvent::Show:
+                    setGeometry(m_tabBar->rect());
+                    syncToCurrent(false);
+                    break;
+                default:
+                    break;
+            }
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        if (!m_visible || m_currentRect.isEmpty()) {
+            return;
+        }
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        const QColor accent(56, 189, 248);
+        QColor halo = accent;
+        halo.setAlpha(72);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(halo);
+        painter.drawRoundedRect(m_currentRect.adjusted(-2.0, -1.5, 2.0, 1.5), 2.5, 2.5);
+
+        painter.setBrush(accent);
+        painter.drawRoundedRect(m_currentRect, 1.25, 1.25);
+    }
+
+   private:
+    void syncToCurrent(bool animate)
+    {
+        if (!m_tabBar) {
+            m_visible = false;
+            update();
+            return;
+        }
+        const int idx = m_tabBar->currentIndex();
+        const QRect tabRect = (idx >= 0 && idx < m_tabBar->count()) ? m_tabBar->tabRect(idx) : QRect();
+        if (!tabRect.isValid() || tabRect.isEmpty()) {
+            m_visible = false;
+            update();
+            return;
+        }
+
+        const qreal inset = qMin<qreal>(10.0, tabRect.width() * 0.16);
+        const QRectF target(tabRect.left() + inset, tabRect.bottom() - 2.5, qMax<qreal>(8.0, tabRect.width() - inset * 2.0), 2.5);
+        m_visible = true;
+
+        if (!animate || !animationsEnabled() || m_currentRect.isEmpty()) {
+            m_anim->stop();
+            m_startRect = target;
+            m_targetRect = target;
+            m_currentRect = target;
+            update();
+            return;
+        }
+
+        m_anim->stop();
+        m_startRect = m_currentRect;
+        m_targetRect = target;
+        m_anim->setStartValue(0.0);
+        m_anim->setEndValue(1.0);
+        m_anim->start();
+    }
+
+    QPointer<QTabBar> m_tabBar;
+    QVariantAnimation* m_anim = nullptr;
+    QRectF m_startRect;
+    QRectF m_targetRect;
     QRectF m_currentRect;
     bool m_visible = false;
 };
@@ -294,6 +433,17 @@ void installListActiveIndicator(QAbstractItemView* view)
         return;
     }
     new ListActiveIndicatorOverlay(view);
+}
+
+void installTabBarSmoothIndicator(QTabBar* tabBar)
+{
+    if (!tabBar) {
+        return;
+    }
+    if (tabBar->findChild<QWidget*>(kTabBarIndicatorName, Qt::FindDirectChildrenOnly)) {
+        return;
+    }
+    new TabBarIndicatorOverlay(tabBar);
 }
 
 void installSmoothScroll(QAbstractItemView* view)

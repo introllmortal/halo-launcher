@@ -35,6 +35,7 @@
  */
 
 #include "ProxyPage.h"
+#include "ui/widgets/SettingsHelpBadges.h"
 #include "ui_ProxyPage.h"
 
 #include <QButtonGroup>
@@ -50,6 +51,7 @@ ProxyPage::ProxyPage(QWidget* parent) : QWidget(parent), ui(new Ui::ProxyPage)
     updateCheckboxStuff();
 
     connect(ui->proxyGroup, &QButtonGroup::buttonClicked, this, &ProxyPage::proxyGroupChanged);
+    SettingsHelpBadges::applyToProxyPage(this);
 }
 
 ProxyPage::~ProxyPage()
@@ -122,4 +124,5 @@ void ProxyPage::loadSettings()
 void ProxyPage::retranslate()
 {
     ui->retranslateUi(this);
+    SettingsHelpBadges::applyToProxyPage(this);
 }

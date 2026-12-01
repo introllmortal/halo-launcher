@@ -186,7 +186,9 @@ QString cardSubtitle(BaseInstance* instance, const QModelIndex& index)
         return instance->getManagedPackVersionName();
     }
     if (instance->totalTimePlayed() > 0) {
-        return Time::prettifyDuration(instance->totalTimePlayed(), APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool());
+        const bool withoutDays =
+            (APPLICATION_DYN && APPLICATION_DYN->settings()) ? APPLICATION_DYN->settings()->get("ShowGameTimeWithoutDays").toBool() : false;
+        return Time::prettifyDuration(instance->totalTimePlayed(), withoutDays);
     }
     const QString group = index.data(InstanceViewRoles::GroupRole).toString();
     return group;
@@ -236,7 +238,18 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     const QColor border = lerpColor(lerpColor(baseBorder, hoverBorder, hoverP), selectBorder, selectP);
     const qreal borderWidth = 1.0 + 0.5 * selectP;
     const qreal pressInset = 0.85 * pressP;
-    const QRectF cardRect = QRectF(opt.rect).adjusted(3.0 + pressInset, 3.0 + pressInset, -3.0 - pressInset, -3.0 - pressInset);
+    const qreal liftY = -2.0 * hoverP * (1.0 - pressP);
+    const QRectF cardRect =
+        QRectF(opt.rect).adjusted(3.0 + pressInset, 3.0 + pressInset, -3.0 - pressInset, -3.0 - pressInset).translated(0.0, liftY);
+
+    if (hoverP > 0.01 || selectP > 0.01) {
+        const qreal glowStrength = qMax(hoverP * 0.75, selectP);
+        QColor outerGlow = (selectP > hoverP * 0.5) ? QColor(56, 189, 248, qRound(34.0 * glowStrength))
+                                                    : QColor(56, 189, 248, qRound(20.0 * glowStrength));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(outerGlow);
+        painter->drawRoundedRect(cardRect.adjusted(-2.0, -1.0, 2.0, 3.0), kCardRadius + 2.0, kCardRadius + 2.0);
+    }
 
     QPainterPath path;
     path.addRoundedRect(cardRect, kCardRadius, kCardRadius);
@@ -244,20 +257,26 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     painter->fillPath(path, bg);
     if (hoverP > 0.01 || selectP > 0.01) {
         QLinearGradient sheen(cardRect.topLeft(), cardRect.bottomLeft());
-        const int topAlpha = qRound((dark ? 18.0 : 28.0) * qMax(hoverP, selectP));
+        const int topAlpha = qRound((dark ? 24.0 : 32.0) * qMax(hoverP, selectP));
         sheen.setColorAt(0.0, QColor(255, 255, 255, topAlpha));
         sheen.setColorAt(0.45, QColor(255, 255, 255, 0));
         painter->fillPath(path, sheen);
     }
     if (selectP > 0.01) {
         QColor tint = accent;
-        tint.setAlpha(qRound((dark ? 18.0 : 24.0) * selectP));
+        tint.setAlpha(qRound((dark ? 20.0 : 26.0) * selectP));
         painter->fillPath(path, tint);
     }
 
     painter->setPen(QPen(border, borderWidth));
     painter->setBrush(Qt::NoBrush);
     painter->drawRoundedRect(cardRect, kCardRadius, kCardRadius);
+
+    if (hoverP > 0.01 || selectP > 0.01) {
+        painter->setPen(QPen(QColor(255, 255, 255, qRound(36.0 * qMax(hoverP, selectP))), 1.0));
+        painter->drawLine(QPointF(cardRect.left() + kCardRadius, cardRect.top() + 1.0),
+                          QPointF(cardRect.right() - kCardRadius, cardRect.top() + 1.0));
+    }
 
     // Icon badge + icon
     const QRect iconRect(qRound(cardRect.left() + (cardRect.width() - kIconSize) / 2.0), qRound(cardRect.top() + 11.0), kIconSize,
@@ -266,7 +285,7 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
         painter->setPen(Qt::NoPen);
         painter->setBrush(dark ? QColor(16, 19, 26, 165) : QColor(226, 232, 240, 140));
         painter->drawRoundedRect(QRectF(iconRect).adjusted(-4, -4, 4, 4), 8.0, 8.0);
-        const qreal iconScale = 1.0 + 0.06 * hoverP - 0.03 * pressP;
+        const qreal iconScale = 1.0 + 0.07 * hoverP - 0.025 * pressP;
         painter->save();
         painter->translate(QRectF(iconRect).center());
         painter->scale(iconScale, iconScale);

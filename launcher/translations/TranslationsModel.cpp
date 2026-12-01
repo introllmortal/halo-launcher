@@ -459,6 +459,10 @@ bool TranslationsModel::selectLanguage(QString key) const
             QStringLiteral(":/i18n/halo_shaders_ru.qm"),
             QStringLiteral(":/i18n/halo_crash_ru.qm"),
             QStringLiteral(":/i18n/halo_crash_detectors_ru.qm"),
+            QStringLiteral(":/i18n/halo_settings_ru.qm"),
+            QStringLiteral(":/i18n/halo_settings_advanced_ru.qm"),
+            QStringLiteral(":/i18n/halo_instance_ru.qm"),
+            QStringLiteral(":/i18n/halo_help_ru.qm"),
         };
         for (const QString& resourcePath : kHaloQmOverlays) {
             auto translator = std::make_unique<QTranslator>();

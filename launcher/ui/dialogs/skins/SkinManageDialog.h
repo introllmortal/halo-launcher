@@ -55,6 +55,7 @@ class SkinManageDialog : public QDialog, public SkinProvider {
     void on_resetBtn_clicked();
     void show_context_menu(const QPoint& pos);
     bool eventFilter(QObject* obj, QEvent* ev) override;
+    void changeEvent(QEvent* event) override;
     void on_action_Rename_Skin_triggered(bool checked);
     void on_action_Delete_Skin_triggered(bool checked);
 

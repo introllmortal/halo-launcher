@@ -37,6 +37,7 @@
  */
 
 #include "APIPage.h"
+#include "ui/widgets/SettingsHelpBadges.h"
 #include "ui_APIPage.h"
 
 #include <QFileDialog>
@@ -126,6 +127,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
         dialog.setSkipButton(true, tr("Abort"));
         dialog.execWithTask(&task);
     });
+    SettingsHelpBadges::applyToAPIPage(this);
 }
 
 APIPage::~APIPage()
@@ -274,4 +276,5 @@ bool APIPage::apply()
 void APIPage::retranslate()
 {
     ui->retranslateUi(this);
+    SettingsHelpBadges::applyToAPIPage(this);
 }

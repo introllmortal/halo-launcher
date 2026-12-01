@@ -16,10 +16,16 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QCheckBox>
 #include <QEnterEvent>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QPointer>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTest>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -27,9 +33,11 @@
 
 #include "ui/pages/BasePage.h"
 #include "ui/pages/BasePageProvider.h"
+#include "ui/widgets/HelpBadge.h"
 #include "ui/widgets/InstanceInspector.h"
 #include "ui/widgets/PageContainer.h"
 #include "ui/widgets/UiAnimations.h"
+#include "ui/widgets/UiMotionEffects.h"
 
 namespace {
 class TestPage final : public QWidget, public BasePage {
@@ -333,6 +341,94 @@ class UiAnimationsTest : public QObject {
         UiAnimations::setAnimationsEnabledOverride(false);
         QVERIFY(container.selectPage(QStringLiteral("p3")));
         QVERIFY(container.findChildren<UiAnimations::TransitionOverlay*>(QStringLiteral("HaloTransitionOverlay")).isEmpty());
+    }
+
+    void helpBadgeAttachesIdempotentlyAndSafely()
+    {
+        QCOMPARE(HelpBadge::attachTo(nullptr, QStringLiteral("ignored")), nullptr);
+
+        QWidget orphanWidget;
+        QCOMPARE(HelpBadge::attachTo(&orphanWidget, QStringLiteral("no parent")), nullptr);
+
+        auto verifyAttach = [](QWidget& host, QWidget* target) {
+            HelpBadge* first = HelpBadge::attachTo(target, QStringLiteral("Initial hint"));
+            QVERIFY(first != nullptr);
+            QCOMPARE(first->helpText(), QStringLiteral("Initial hint"));
+
+            HelpBadge* second = HelpBadge::attachTo(target, QStringLiteral("Updated hint"));
+            QCOMPARE(second, first);
+            QCOMPARE(first->helpText(), QStringLiteral("Updated hint"));
+            QCOMPARE(host.findChildren<HelpBadge*>().size(), 1);
+        };
+
+        {
+            QWidget host;
+            auto* layout = new QHBoxLayout(&host);
+            auto* label = new QLabel(QStringLiteral("Field"), &host);
+            layout->addWidget(label);
+            verifyAttach(host, label);
+        }
+        {
+            QWidget host;
+            auto* layout = new QVBoxLayout(&host);
+            auto* check = new QCheckBox(QStringLiteral("Flag"), &host);
+            layout->addWidget(check);
+            verifyAttach(host, check);
+        }
+        {
+            QWidget host;
+            auto* layout = new QGridLayout(&host);
+            auto* check = new QCheckBox(QStringLiteral("GridFlag"), &host);
+            layout->addWidget(check, 0, 1);
+            verifyAttach(host, check);
+        }
+        {
+            QWidget host;
+            auto* layout = new QFormLayout(&host);
+            auto* check = new QCheckBox(QStringLiteral("FormFlag"), &host);
+            layout->addRow(QString(), check);
+            verifyAttach(host, check);
+        }
+
+        QWidget rowParent;
+        QLabel* outLabel = nullptr;
+        auto* buddy = new QCheckBox(&rowParent);
+        QWidget* rowWidget = HelpBadge::makeLabeledBadgeRow(
+            QStringLiteral("Biome Blend:"), QStringLiteral("Smooths biome borders"), buddy, &rowParent, &outLabel);
+        QVERIFY(rowWidget != nullptr);
+        QVERIFY(outLabel != nullptr);
+        QCOMPARE(outLabel->text(), QStringLiteral("Biome Blend:"));
+        QCOMPARE(outLabel->buddy(), buddy);
+        QCOMPARE(rowWidget->findChildren<HelpBadge*>().size(), 1);
+    }
+
+    void tabBarSmoothIndicatorTracksSelection()
+    {
+        UiAnimations::installTabBarSmoothIndicator(nullptr);
+
+        UiAnimations::setAnimationsEnabledOverride(true);
+        QTabBar tabBar;
+        tabBar.addTab(QStringLiteral("Basic"));
+        tabBar.addTab(QStringLiteral("Sodium"));
+        tabBar.addTab(QStringLiteral("Raw"));
+        tabBar.resize(360, 36);
+        tabBar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tabBar));
+
+        UiAnimations::installTabBarSmoothIndicator(&tabBar);
+        UiAnimations::installTabBarSmoothIndicator(&tabBar);
+        auto indicators = tabBar.findChildren<QWidget*>(QStringLiteral("HaloTabBarIndicator"), Qt::FindDirectChildrenOnly);
+        QCOMPARE(indicators.size(), 1);
+        QVERIFY(indicators.first()->testAttribute(Qt::WA_TransparentForMouseEvents));
+
+        tabBar.setCurrentIndex(2);
+        QCOMPARE(tabBar.currentIndex(), 2);
+
+        UiAnimations::setAnimationsEnabledOverride(false);
+        tabBar.setCurrentIndex(1);
+        QCOMPARE(tabBar.currentIndex(), 1);
+        QTest::qWait(20);
+        QCOMPARE(tabBar.findChildren<QWidget*>(QStringLiteral("HaloTabBarIndicator"), Qt::FindDirectChildrenOnly).size(), 1);
     }
 };
 

@@ -27,6 +27,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "ui/widgets/UiAnimations.h"
 
 LauncherSidebar::LauncherSidebar(const Actions& actions, QWidget* parent) : QWidget(parent)
 {
@@ -178,6 +179,7 @@ QToolButton* LauncherSidebar::makeNavButton(const QString& iconName, const QStri
     btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     btn->setCursor(Qt::PointingHandCursor);
     btn->setFocusPolicy(Qt::NoFocus);
+    UiAnimations::installButtonHoverGlow(btn, 7.0, 130);
     return btn;
 }
 

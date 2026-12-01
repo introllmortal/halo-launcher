@@ -36,6 +36,7 @@
  */
 
 #include "JavaSettingsWidget.h"
+#include "ui/widgets/SettingsHelpBadges.h"
 
 #include <QFileDialog>
 #include <QFileInfo>
@@ -99,6 +100,8 @@ JavaSettingsWidget::JavaSettingsWidget(BaseInstance* instance, QWidget* parent)
         });
     }
 
+    loadSettings();
+
     connect(m_ui->javaTestBtn, &QPushButton::clicked, this, &JavaSettingsWidget::onJavaTest);
     connect(m_ui->javaDetectBtn, &QPushButton::clicked, this, &JavaSettingsWidget::onJavaAutodetect);
     connect(m_ui->javaBrowseBtn, &QPushButton::clicked, this, &JavaSettingsWidget::onJavaBrowse);
@@ -113,9 +116,9 @@ JavaSettingsWidget::JavaSettingsWidget(BaseInstance* instance, QWidget* parent)
     connect(m_ui->g1gcPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
     connect(m_ui->zgcPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
 
-    loadSettings();
     updateThresholds();
     updateLauncherArgs();
+    SettingsHelpBadges::applyToJavaSettings(this);
 }
 
 JavaSettingsWidget::~JavaSettingsWidget()
@@ -382,4 +385,12 @@ JavaPerformance::GarbageCollectorPreset JavaSettingsWidget::selectedPreset() con
     }
 
     return JavaPerformance::GarbageCollectorPreset::None;
+}
+
+void JavaSettingsWidget::retranslate()
+{
+    m_ui->retranslateUi(this);
+    updateThresholds();
+    updateLauncherArgs();
+    SettingsHelpBadges::applyToJavaSettings(this);
 }

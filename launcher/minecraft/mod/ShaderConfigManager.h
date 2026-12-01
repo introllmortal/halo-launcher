@@ -50,6 +50,7 @@ class ShaderConfigManager {
     static QString configPathForBackend(const QString& gameRoot, Backend backend);
 
     static State loadState(const QString& gameRoot, const QString& modsRoot = {}, QString* errorOut = nullptr);
+    static State loadStateForBackend(const QString& gameRoot, Backend backend, QString* errorOut = nullptr);
     static bool saveState(const State& state, QString* errorOut = nullptr);
 
     static QString shaderProfilePath(const QString& shaderPacksDir, const QString& packFileName);

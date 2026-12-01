@@ -264,6 +264,7 @@ class MainWindow : public QMainWindow {
     QLineEdit* m_searchEdit = nullptr;
     QButtonGroup* m_loaderFilterGroup = nullptr;
     QPushButton* m_filterAllButton = nullptr;
+    QPushButton* m_filterVanillaButton = nullptr;
     QPushButton* m_runningFilterButton = nullptr;
     QAction* m_quickLaunchAction = nullptr;
     QAction* m_whatsNewAction = nullptr;

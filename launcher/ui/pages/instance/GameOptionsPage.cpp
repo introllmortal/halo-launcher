@@ -19,6 +19,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFileInfo>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -29,9 +30,11 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "minecraft/MinecraftInstance.h"
+#include "ui/widgets/UiMotionEffects.h"
 
 GameOptionsPage::GameOptionsPage(MinecraftInstance* inst, QWidget* parent) : QWidget(parent), m_instance(inst)
 {
@@ -39,12 +42,20 @@ GameOptionsPage::GameOptionsPage(MinecraftInstance* inst, QWidget* parent) : QWi
     if (m_instance) {
         connect(m_instance, &BaseInstance::runningStatusChanged, this, [this](bool) { updateRunningState(); });
     }
-    reloadAll();
 }
 
 void GameOptionsPage::openedImpl()
 {
-    reloadAll();
+    if (!m_instance) {
+        return;
+    }
+    const QFileInfo optInfo(GameOptionsFile::optionsFilePath(m_instance));
+    const QDateTime currentMtime = optInfo.exists() ? optInfo.lastModified() : QDateTime();
+    if (!m_loaded || currentMtime != m_lastOptionsMtime) {
+        QTimer::singleShot(0, this, &GameOptionsPage::reloadAll);
+    } else {
+        updateRunningState();
+    }
 }
 
 void GameOptionsPage::retranslate()
@@ -67,7 +78,30 @@ void GameOptionsPage::retranslate()
     if (m_rawTable) {
         m_rawTable->setHorizontalHeaderLabels({ tr("Key"), tr("Value") });
     }
-    reloadAll();
+    if (m_modFilterEdit) {
+        m_modFilterEdit->setPlaceholderText(tr("Filter keys..."));
+    }
+    if (m_modTable) {
+        m_modTable->setHorizontalHeaderLabels({ tr("Setting"), tr("Value") });
+    }
+    if (m_leavesCombo && m_leavesCombo->count() >= 3) {
+        m_leavesCombo->setItemText(0, tr("Default"));
+        m_leavesCombo->setItemText(1, tr("Fast"));
+        m_leavesCombo->setItemText(2, tr("Fancy"));
+    }
+    if (m_weatherCombo && m_weatherCombo->count() >= 3) {
+        m_weatherCombo->setItemText(0, tr("Default"));
+        m_weatherCombo->setItemText(1, tr("Fast"));
+        m_weatherCombo->setItemText(2, tr("Fancy"));
+    }
+    if (m_deferModeCombo && m_deferModeCombo->count() >= 3) {
+        m_deferModeCombo->setItemText(0, tr("Always (Smoothest)"));
+        m_deferModeCombo->setItemText(1, tr("1 Frame"));
+        m_deferModeCombo->setItemText(2, tr("0 Frames (Immediate)"));
+    }
+    if (m_loaded) {
+        reloadAll();
+    }
 }
 
 void GameOptionsPage::buildUi()
@@ -92,6 +126,7 @@ void GameOptionsPage::buildUi()
     m_tabs->addTab(m_sodiumTab, tr("Sodium / Embeddium"));
     m_tabs->addTab(buildModConfigsTab(), tr("Graphics Mods"));
     m_tabs->addTab(buildRawOptionsTab(), tr("All Options (options.txt)"));
+    UiAnimations::installTabBarSmoothIndicator(m_tabs->tabBar());
     root->addWidget(m_tabs, 1);
 
     connect(m_reloadBtn, &QPushButton::clicked, this, &GameOptionsPage::reloadAll);
@@ -127,9 +162,12 @@ void GameOptionsPage::reloadAll()
     m_loadError.clear();
     QString err;
     const QString optPath = GameOptionsFile::optionsFilePath(m_instance);
+    const QFileInfo optInfo(optPath);
+    m_lastOptionsMtime = optInfo.exists() ? optInfo.lastModified() : QDateTime();
     if (!m_options.loadFromFile(optPath, &err)) {
         m_loadError = err;
     }
+    m_loaded = true;
 
     m_modConfigs = GraphicsModConfigManager::discoverConfigs(m_instance->gameRoot());
     m_sodiumConfigIndex = -1;
@@ -165,24 +203,29 @@ void GameOptionsPage::populateRawOptionsTable()
 {
     const auto entries = m_options.entries();
     int count = 0;
-    for (const auto& e : entries) {
-        if (!e.isRawLine) {
+    for (const auto& entry : entries) {
+        if (!entry.isRawLine) {
             ++count;
         }
     }
+    m_rawTable->setUpdatesEnabled(false);
+    auto* header = m_rawTable->horizontalHeader();
+    header->setSectionResizeMode(0, QHeaderView::Fixed);
     m_rawTable->setRowCount(count);
     int row = 0;
-    for (const auto& e : entries) {
-        if (e.isRawLine) {
+    for (const auto& entry : entries) {
+        if (entry.isRawLine) {
             continue;
         }
-        auto* keyItem = new QTableWidgetItem(e.key);
+        auto* keyItem = new QTableWidgetItem(entry.key);
         keyItem->setFlags(keyItem->flags() & ~Qt::ItemIsEditable);
         m_rawTable->setItem(row, 0, keyItem);
-        m_rawTable->setItem(row, 1, new QTableWidgetItem(e.rawValue));
+        m_rawTable->setItem(row, 1, new QTableWidgetItem(entry.rawValue));
         ++row;
     }
     filterRawOptionsTable(m_rawFilterEdit->text());
+    header->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_rawTable->setUpdatesEnabled(true);
 }
 
 void GameOptionsPage::collectRawOptionsTable()

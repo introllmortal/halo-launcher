@@ -6,11 +6,11 @@ QMainWindow, QDialog {
 }
 
 QToolTip {
-    color: #f8fafc;
-    background-color: #1b2234;
-    border: 1px solid #3d4d70;
-    border-radius: 6px;
-    padding: 5px 8px;
+    color: #f1f5f9;
+    background-color: #0f172a;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 8px;
+    padding: 8px 10px;
 }
 
 QStatusBar {
@@ -297,7 +297,7 @@ QTabBar::tab:selected {
     color: #ffffff;
     background-color: #242e47;
     border: 1px solid #4c5e8a;
-    border-bottom: 2px solid #38bdf8;
+    border-bottom: 2px solid transparent;
     font-weight: 600;
 }
 

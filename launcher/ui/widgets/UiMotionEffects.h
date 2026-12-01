@@ -19,11 +19,15 @@
 
 class QAbstractButton;
 class QAbstractItemView;
+class QTabBar;
 
 namespace UiAnimations {
 
 /// Installs an animated sliding accent pill on the left edge of the active row in a list/sidebar view.
 void installListActiveIndicator(QAbstractItemView* view);
+
+/// Installs an animated cyan bottom indicator bar that glides across tab changes on a QTabBar.
+void installTabBarSmoothIndicator(QTabBar* tabBar);
 
 /// Installs smooth cubic-eased mouse wheel scrolling on an item view when animations are enabled.
 void installSmoothScroll(QAbstractItemView* view);

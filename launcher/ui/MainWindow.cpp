@@ -334,9 +334,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         return pill;
     };
 
-    m_filterAllButton = addLoaderPill(InstanceProxyModel::LoaderFilter::All, QStringLiteral("All"));
+    m_filterAllButton = addLoaderPill(InstanceProxyModel::LoaderFilter::All, tr("All"));
     m_filterAllButton->setChecked(true);
-    addLoaderPill(InstanceProxyModel::LoaderFilter::Vanilla, QStringLiteral("Vanilla"));
+    m_filterVanillaButton = addLoaderPill(InstanceProxyModel::LoaderFilter::Vanilla, tr("Vanilla"));
     addLoaderPill(InstanceProxyModel::LoaderFilter::NeoForge, QStringLiteral("NeoForge"));
     addLoaderPill(InstanceProxyModel::LoaderFilter::Forge, QStringLiteral("Forge"));
     addLoaderPill(InstanceProxyModel::LoaderFilter::Fabric, QStringLiteral("Fabric"));
@@ -636,6 +636,9 @@ void MainWindow::retranslateUi()
     }
     if (m_filterAllButton) {
         m_filterAllButton->setText(tr("All"));
+    }
+    if (m_filterVanillaButton) {
+        m_filterVanillaButton->setText(tr("Vanilla"));
     }
     if (m_runningFilterButton) {
         m_runningFilterButton->setText(tr("Running"));

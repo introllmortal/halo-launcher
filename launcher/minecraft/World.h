@@ -91,4 +91,7 @@ class World {
     int64_t m_randomSeed = 0;
     GameType m_gameType;
     bool m_isValid = false;
+    mutable std::optional<bool> m_isMultiHardLink;
+    mutable QString m_cachedSymLinkInstPath;
+    mutable std::optional<bool> m_cachedSymLinkUnder;
 };

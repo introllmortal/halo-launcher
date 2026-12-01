@@ -220,6 +220,9 @@ void World::repath(const QFileInfo& file)
 {
     m_containerFile = file;
     m_folderName = file.fileName();
+    m_isMultiHardLink.reset();
+    m_cachedSymLinkInstPath.clear();
+    m_cachedSymLinkUnder.reset();
     if (file.isFile() && file.suffix() == "zip") {
         m_iconFile = QString();
         readFromZip(file);
@@ -525,20 +528,29 @@ bool World::isSymLinkUnder(const QString& instPath) const
     if (isSymLink())
         return true;
 
+    if (m_cachedSymLinkUnder.has_value() && m_cachedSymLinkInstPath == instPath)
+        return *m_cachedSymLinkUnder;
+
     auto instDir = QDir(instPath);
 
     auto relAbsPath = instDir.relativeFilePath(m_containerFile.absoluteFilePath());
     auto relCanonPath = instDir.relativeFilePath(m_containerFile.canonicalFilePath());
 
-    return relAbsPath != relCanonPath;
+    m_cachedSymLinkInstPath = instPath;
+    m_cachedSymLinkUnder = (relAbsPath != relCanonPath);
+    return *m_cachedSymLinkUnder;
 }
 
 bool World::isMoreThanOneHardLink() const
 {
-    if (m_containerFile.isDir()) {
-        return FS::hardLinkCount(QDir(m_containerFile.absoluteFilePath()).filePath("level.dat")) > 1;
+    if (!m_isMultiHardLink.has_value()) {
+        if (m_containerFile.isDir()) {
+            m_isMultiHardLink = FS::hardLinkCount(QDir(m_containerFile.absoluteFilePath()).filePath("level.dat")) > 1;
+        } else {
+            m_isMultiHardLink = FS::hardLinkCount(m_containerFile.absoluteFilePath()) > 1;
+        }
     }
-    return FS::hardLinkCount(m_containerFile.absoluteFilePath()) > 1;
+    return *m_isMultiHardLink;
 }
 
 void World::setSize(int64_t size)

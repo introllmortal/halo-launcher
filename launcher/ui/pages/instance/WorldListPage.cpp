@@ -73,22 +73,48 @@ class WorldListProxyModel : public QSortFilterProxyModel {
    public:
     WorldListProxyModel(QObject* parent) : QSortFilterProxyModel(parent) {}
 
+    void setSourceModel(QAbstractItemModel* source) override
+    {
+        if (auto* prev = sourceModel()) {
+            disconnect(prev, nullptr, this, nullptr);
+        }
+        m_iconCache.clear();
+        QSortFilterProxyModel::setSourceModel(source);
+        if (source) {
+            connect(source, &QAbstractItemModel::modelReset, this, [this]() { m_iconCache.clear(); });
+            connect(source, &QAbstractItemModel::rowsRemoved, this, [this]() { m_iconCache.clear(); });
+            connect(source, &QAbstractItemModel::dataChanged, this, [this]() { m_iconCache.clear(); });
+        }
+    }
+
     virtual QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const
     {
         QModelIndex sourceIndex = mapToSource(index);
 
         if (index.column() == 0 && role == Qt::DecorationRole) {
             WorldList* worlds = qobject_cast<WorldList*>(sourceModel());
+            if (!worlds) {
+                return {};
+            }
             auto iconFile = worlds->data(sourceIndex, WorldList::IconFileRole).toString();
             if (iconFile.isNull()) {
                 // NOTE: Minecraft uses the same placeholder for servers AND worlds
                 return QIcon::fromTheme("unknown_server");
             }
-            return QIcon(iconFile);
+            auto cachedIt = m_iconCache.constFind(iconFile);
+            if (cachedIt != m_iconCache.constEnd()) {
+                return *cachedIt;
+            }
+            QIcon loadedIcon(iconFile);
+            m_iconCache.insert(iconFile, loadedIcon);
+            return loadedIcon;
         }
 
         return sourceIndex.data(role);
     }
+
+   private:
+    mutable QHash<QString, QIcon> m_iconCache;
 };
 
 WorldListPage::WorldListPage(MinecraftInstance* inst, WorldList* worlds, QWidget* parent)

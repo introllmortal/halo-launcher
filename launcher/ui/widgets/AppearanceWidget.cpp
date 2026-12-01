@@ -38,7 +38,7 @@
 #include "ui_AppearanceWidget.h"
 
 #include <DesktopServices.h>
-#include <QGraphicsOpacityEffect>
+#include <QPainter>
 #include "BuildConfig.h"
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
@@ -51,8 +51,6 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
 {
     m_ui->setupUi(this);
 
-    m_ui->catPreview->setGraphicsEffect(new QGraphicsOpacityEffect(this));
-
     m_defaultFormat = QTextCharFormat(m_ui->consolePreview->currentCharFormat());
 
     if (themesOnly) {
@@ -63,10 +61,10 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
         m_ui->settingsBox->hide();
         m_ui->consolePreview->hide();
         m_ui->catPreview->hide();
-        loadThemeSettings();
+        loadThemeSettings(false);
     } else {
         loadSettings();
-        loadThemeSettings();
+        loadThemeSettings(false);
 
         updateConsolePreview();
         updateCatPreview();
@@ -86,7 +84,7 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
             [] { DesktopServices::openPath(APPLICATION->themeManager()->getApplicationThemesFolder().path()); });
     connect(m_ui->catPackFolder, &QPushButton::clicked, this,
             [] { DesktopServices::openPath(APPLICATION->themeManager()->getCatPacksFolder().path()); });
-    connect(m_ui->reloadThemesButton, &QPushButton::pressed, this, &AppearanceWidget::loadThemeSettings);
+    connect(m_ui->reloadThemesButton, &QPushButton::pressed, this, [this]() { loadThemeSettings(true); });
 }
 
 AppearanceWidget::~AppearanceWidget()
@@ -135,6 +133,9 @@ void AppearanceWidget::loadSettings()
 void AppearanceWidget::retranslateUi()
 {
     m_ui->retranslateUi(this);
+    if (!m_themesOnly) {
+        updateConsolePreview();
+    }
 }
 
 void AppearanceWidget::applyIconTheme(int index)
@@ -174,9 +175,11 @@ void AppearanceWidget::applyCatTheme(int index)
     updateCatPreview();
 }
 
-void AppearanceWidget::loadThemeSettings()
+void AppearanceWidget::loadThemeSettings(bool forceRefresh)
 {
-    APPLICATION->themeManager()->refresh();
+    if (forceRefresh || APPLICATION->themeManager()->getValidApplicationThemes().isEmpty()) {
+        APPLICATION->themeManager()->refresh();
+    }
 
     m_ui->iconsComboBox->blockSignals(true);
     m_ui->widgetStyleComboBox->blockSignals(true);
@@ -262,7 +265,7 @@ void AppearanceWidget::updateConsolePreview()
         workCursor.insertBlock();
     };
 
-    print(QString("%1 version: %2\n").arg(BuildConfig.LAUNCHER_DISPLAYNAME, BuildConfig.printableVersionString()), MessageLevel::Launcher);
+    print(tr("%1 version: %2\n").arg(BuildConfig.LAUNCHER_DISPLAYNAME, BuildConfig.printableVersionString()), MessageLevel::Launcher);
 
     QDate today = QDate::currentDate();
 
@@ -279,10 +282,21 @@ void AppearanceWidget::updateConsolePreview()
 
 void AppearanceWidget::updateCatPreview()
 {
-    QIcon catPackIcon(APPLICATION->themeManager()->getCatPack());
-    m_ui->catPreview->setIcon(catPackIcon);
+    const QIcon catPackIcon(APPLICATION->themeManager()->getCatPack());
+    const qreal opacity = qBound(0.0, m_ui->catOpacitySlider->value() / 100.0, 1.0);
+    const QSize targetSize = m_ui->catPreview->iconSize().isValid() ? m_ui->catPreview->iconSize() : QSize(128, 128);
+    const QPixmap basePixmap = catPackIcon.pixmap(targetSize);
+    if (basePixmap.isNull() || opacity >= 0.999) {
+        m_ui->catPreview->setIcon(catPackIcon);
+        return;
+    }
 
-    auto effect = dynamic_cast<QGraphicsOpacityEffect*>(m_ui->catPreview->graphicsEffect());
-    if (effect)
-        effect->setOpacity(m_ui->catOpacitySlider->value() / 100.0);
+    QPixmap faded(basePixmap.size());
+    faded.setDevicePixelRatio(basePixmap.devicePixelRatio());
+    faded.fill(Qt::transparent);
+    QPainter painter(&faded);
+    painter.setOpacity(opacity);
+    painter.drawPixmap(0, 0, basePixmap);
+    painter.end();
+    m_ui->catPreview->setIcon(QIcon(faded));
 }

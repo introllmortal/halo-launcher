@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <QDateTime>
 #include <QList>
 #include <QWidget>
 
@@ -84,6 +85,8 @@ class GameOptionsPage : public QWidget, public BasePage {
     void populateRawOptionsTable();
     void collectRawOptionsTable();
     void updateRunningState();
+    static void setComboData(QComboBox* combo, const QString& raw);
+    static QString comboData(const QComboBox* combo);
 
     MinecraftInstance* m_instance = nullptr;
     GameOptionsFile m_options;
@@ -148,4 +151,6 @@ class GameOptionsPage : public QWidget, public BasePage {
     // Raw options.txt tab
     QLineEdit* m_rawFilterEdit = nullptr;
     QTableWidget* m_rawTable = nullptr;
+    bool m_loaded = false;
+    QDateTime m_lastOptionsMtime;
 };

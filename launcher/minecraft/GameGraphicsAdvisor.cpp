@@ -19,6 +19,7 @@
 
 #include <QCoreApplication>
 #include <QThread>
+#include <mutex>
 
 #include "HardwareInfo.h"
 #include "diagnostics/GpuSanityChecker.h"
@@ -27,45 +28,47 @@ namespace GameGraphicsAdvisor {
 
 HardwareProfile detectSystemHardware()
 {
-    HardwareProfile hw;
-    hw.cpuName = HardwareInfo::cpuInfo().trimmed();
-    hw.cpuThreads = qMax(1, QThread::idealThreadCount());
-    hw.totalRamMiB = HardwareInfo::totalRamMiB();
+    static std::once_flag onceFlag;
+    static HardwareProfile cachedHw;
+    std::call_once(onceFlag, []() {
+        cachedHw.cpuName = HardwareInfo::cpuInfo().trimmed();
+        cachedHw.cpuThreads = qMax(1, QThread::idealThreadCount());
+        cachedHw.totalRamMiB = HardwareInfo::totalRamMiB();
 
-    const auto adapters = GpuSanityChecker::detectAdapters();
-    const GpuAdapterInfo* bestHardware = nullptr;
-    for (const auto& adapter : adapters) {
-        if (adapter.isSoftware) {
-            continue;
+        const auto adapters = GpuSanityChecker::detectAdapters();
+        const GpuAdapterInfo* bestHardware = nullptr;
+        for (const auto& adapter : adapters) {
+            if (adapter.isSoftware) {
+                continue;
+            }
+            if (!bestHardware) {
+                bestHardware = &adapter;
+                continue;
+            }
+            if (adapter.isDiscrete && !bestHardware->isDiscrete) {
+                bestHardware = &adapter;
+            } else if (adapter.isDiscrete == bestHardware->isDiscrete &&
+                       adapter.dedicatedVideoMemory > bestHardware->dedicatedVideoMemory) {
+                bestHardware = &adapter;
+            }
         }
-        if (!bestHardware) {
-            bestHardware = &adapter;
-            continue;
-        }
-        if (adapter.isDiscrete && !bestHardware->isDiscrete) {
-            bestHardware = &adapter;
-        } else if (adapter.isDiscrete == bestHardware->isDiscrete &&
-                   adapter.dedicatedVideoMemory > bestHardware->dedicatedVideoMemory) {
-            bestHardware = &adapter;
-        }
-    }
 
-    if (bestHardware) {
-        hw.gpuName = bestHardware->name.trimmed();
-        hw.vramMiB = bestHardware->dedicatedVideoMemory / (1024ULL * 1024ULL);
-        hw.hasDiscreteGpu = bestHardware->isDiscrete;
-        hw.isSoftwareGpu = false;
-    } else if (!adapters.empty()) {
-        hw.gpuName = adapters.front().name.trimmed();
-        hw.vramMiB = adapters.front().dedicatedVideoMemory / (1024ULL * 1024ULL);
-        hw.hasDiscreteGpu = false;
-        hw.isSoftwareGpu = adapters.front().isSoftware;
-    } else {
-        const QStringList fallbackGpus = HardwareInfo::gpuInfo();
-        hw.gpuName = fallbackGpus.isEmpty() ? QString() : fallbackGpus.first().trimmed();
-    }
-
-    return hw;
+        if (bestHardware) {
+            cachedHw.gpuName = bestHardware->name.trimmed();
+            cachedHw.vramMiB = bestHardware->dedicatedVideoMemory / (1024ULL * 1024ULL);
+            cachedHw.hasDiscreteGpu = bestHardware->isDiscrete;
+            cachedHw.isSoftwareGpu = false;
+        } else if (!adapters.empty()) {
+            cachedHw.gpuName = adapters.front().name.trimmed();
+            cachedHw.vramMiB = adapters.front().dedicatedVideoMemory / (1024ULL * 1024ULL);
+            cachedHw.hasDiscreteGpu = false;
+            cachedHw.isSoftwareGpu = adapters.front().isSoftware;
+        } else {
+            const QStringList fallbackGpus = HardwareInfo::gpuInfo();
+            cachedHw.gpuName = fallbackGpus.isEmpty() ? QString() : fallbackGpus.first().trimmed();
+        }
+    });
+    return cachedHw;
 }
 
 QualityPreset recommendPreset(const HardwareProfile& hw)

@@ -55,6 +55,7 @@ class JavaSettingsWidget : public QWidget {
 
     void loadSettings();
     void saveSettings();
+    void retranslate();
 
    private slots:
     void onJavaBrowse();

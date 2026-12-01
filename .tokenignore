@@ -25,3 +25,5 @@ launcher/InstanceList.cpp
 launcher/CMakeLists.txt
 launcher/modplatform/atlauncher/ATLPackInstallTask.cpp
 launcher/ui/pages/instance/ServersPage.cpp
+launcher/ui/pages/instance/WorldListPage.cpp
+launcher/ui/widgets/MinecraftSettingsWidget.cpp

@@ -34,6 +34,7 @@
  */
 
 #include "ExternalToolsPage.h"
+#include "ui/widgets/SettingsHelpBadges.h"
 #include "ui_ExternalToolsPage.h"
 
 #include <QFileDialog>
@@ -57,6 +58,7 @@ ExternalToolsPage::ExternalToolsPage(QWidget* parent) : QWidget(parent), ui(new 
     ui->jvisualvmLink->setOpenExternalLinks(true);
     ui->jprofilerLink->setOpenExternalLinks(true);
     loadSettings();
+    SettingsHelpBadges::applyToExternalToolsPage(this);
 }
 
 ExternalToolsPage::~ExternalToolsPage()
@@ -217,4 +219,5 @@ bool ExternalToolsPage::apply()
 void ExternalToolsPage::retranslate()
 {
     ui->retranslateUi(this);
+    SettingsHelpBadges::applyToExternalToolsPage(this);
 }

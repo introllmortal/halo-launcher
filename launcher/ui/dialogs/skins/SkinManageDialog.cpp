@@ -48,6 +48,8 @@
 #include "minecraft/skins/SkinUpload.h"
 
 #include "net/Download.h"
+#include "ui/widgets/SettingsHelpBadges.h"
+#include "ui/widgets/UiAnimations.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
 
@@ -116,10 +118,19 @@ SkinManageDialog::SkinManageDialog(QWidget* parent, MinecraftAccountPtr acct)
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("OK"));
 
     m_ui->skinLayout->insertWidget(0, m_skinPreview);
+    SettingsHelpBadges::applyToSkinManageDialog(this);
+    UiAnimations::installButtonHoverGlow(m_ui->buttonBox->button(QDialogButtonBox::Ok), 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_ui->buttonBox->button(QDialogButtonBox::Cancel), 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_ui->openDirBtn, 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_ui->fileBtn, 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_ui->urlBtn, 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_ui->userBtn, 7.0, 130);
+    UiAnimations::installButtonHoverGlow(m_ui->resetBtn, 7.0, 130);
 }
 
 SkinManageDialog::~SkinManageDialog()
 {
+    m_list.stopWatching();
     delete m_ui;
 }
 
@@ -272,49 +283,76 @@ void SkinManageDialog::on_steveBtn_toggled(bool checked)
 
 void SkinManageDialog::accept()
 {
-    auto skin = m_list.skin(m_selectedSkinKey);
-    if (!skin) {
+    if (!m_acct || !m_acct->accountData()) {
         reject();
         return;
     }
-    auto path = skin->getPath();
+    auto* selectedSkin = m_list.skin(m_selectedSkinKey);
+    if (!selectedSkin) {
+        reject();
+        return;
+    }
 
-    ProgressDialog prog(this);
-    NetJob::Ptr skinUpload{ new NetJob(tr("Change skin"), APPLICATION->network(), 1) };
+    // Copy all fields before entering modal ProgressDialog loops because SkinList updates can reallocate entries.
+    const QString selectedKey = m_selectedSkinKey;
+    const QString skinPath = selectedSkin->getPath();
+    const QString skinVariant = selectedSkin->getModelString();
+    const QString selectedCape = selectedSkin->getCapeId();
 
-    if (!QFile::exists(path)) {
+    if (!QFile::exists(skinPath)) {
         CustomMessageBox::selectable(this, tr("Skin Upload"), tr("Skin file does not exist!"), QMessageBox::Warning)->exec();
         reject();
         return;
     }
 
-    skinUpload->addNetAction(SkinUpload::make(m_acct->accessToken(), skin->getPath(), skin->getModelString()));
+    ProgressDialog prog(this);
+    NetJob::Ptr skinUpload{ new NetJob(tr("Change skin"), APPLICATION->network(), 1) };
+    skinUpload->addNetAction(SkinUpload::make(m_acct->accessToken(), skinPath, skinVariant));
 
-    auto selectedCape = skin->getCapeId();
     if (selectedCape != m_acct->accountData()->minecraftProfile.currentCape) {
         skinUpload->addNetAction(CapeChange::make(m_acct->accessToken(), selectedCape));
     }
 
-    skinUpload->addTask(m_acct->refresh().staticCast<Task>());
     if (prog.execWithTask(skinUpload.get()) != QDialog::Accepted) {
-        CustomMessageBox::selectable(this, tr("Skin Upload"), tr("Failed to upload skin!"), QMessageBox::Warning)->exec();
+        const QString reason = skinUpload->failReason().trimmed();
+        const QString message = reason.isEmpty() ? tr("Failed to upload skin!") : QStringLiteral("%1\n\n%2").arg(tr("Failed to upload skin!"), reason);
+        CustomMessageBox::selectable(this, tr("Skin Upload"), message, QMessageBox::Warning)->exec();
         reject();
         return;
     }
-    skin->setURL(m_acct->accountData()->minecraftProfile.skin.url);
+
+    if (auto refreshTask = m_acct->refresh()) {
+        ProgressDialog refreshProg(this);
+        refreshProg.execWithTask(refreshTask.get());
+    }
+
+    if (auto* updatedSkin = m_list.skin(selectedKey); updatedSkin && m_acct->accountData()) {
+        updatedSkin->setURL(m_acct->accountData()->minecraftProfile.skin.url);
+    }
     QDialog::accept();
 }
 
 void SkinManageDialog::on_resetBtn_clicked()
 {
+    if (!m_acct) {
+        reject();
+        return;
+    }
     ProgressDialog prog(this);
     NetJob::Ptr skinReset{ new NetJob(tr("Reset skin"), APPLICATION->network(), 1) };
     skinReset->addNetAction(SkinDelete::make(m_acct->accessToken()));
-    skinReset->addTask(m_acct->refresh().staticCast<Task>());
     if (prog.execWithTask(skinReset.get()) != QDialog::Accepted) {
-        CustomMessageBox::selectable(this, tr("Skin Delete"), tr("Failed to delete current skin!"), QMessageBox::Warning)->exec();
+        const QString reason = skinReset->failReason().trimmed();
+        const QString message = reason.isEmpty() ? tr("Failed to delete current skin!")
+                                                 : QStringLiteral("%1\n\n%2").arg(tr("Failed to delete current skin!"), reason);
+        CustomMessageBox::selectable(this, tr("Skin Delete"), message, QMessageBox::Warning)->exec();
         reject();
         return;
+    }
+
+    if (auto refreshTask = m_acct->refresh()) {
+        ProgressDialog refreshProg(this);
+        refreshProg.execWithTask(refreshTask.get());
     }
     QDialog::accept();
 }
@@ -577,4 +615,15 @@ SkinModel* SkinManageDialog::getSelectedSkin()
 QHash<QString, QImage> SkinManageDialog::capes()
 {
     return m_capes;
+}
+
+void SkinManageDialog::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::LanguageChange) {
+        m_ui->retranslateUi(this);
+        m_ui->buttonBox->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
+        m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("OK"));
+        SettingsHelpBadges::applyToSkinManageDialog(this);
+    }
+    QDialog::changeEvent(event);
 }

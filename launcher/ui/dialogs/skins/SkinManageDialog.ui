@@ -121,7 +121,7 @@
      <item>
       <widget class="QLineEdit" name="urlLine">
        <property name="placeholderText">
-        <string extracomment="URL or username"/>
+        <string>URL or username</string>
        </property>
       </widget>
      </item>
