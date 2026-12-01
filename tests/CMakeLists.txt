@@ -111,3 +111,5 @@ ecm_add_test(McClient_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJO
     TEST_NAME McClient)
 ecm_add_test(ServersPage_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME ServersPage)
+ecm_add_test(AnonymizeLog_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME AnonymizeLog)

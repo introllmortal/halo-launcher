@@ -44,25 +44,46 @@ struct RegReplace {
 };
 
 static const QVector<RegReplace> anonymizeRules = {
-    RegReplace(QRegularExpression("C:\\\\Users\\\\([^\\\\]+)\\\\", QRegularExpression::CaseInsensitiveOption),
-               "C:\\Users\\********\\"),  // windows
-    RegReplace(QRegularExpression("C:\\/Users\\/([^\\/]+)\\/", QRegularExpression::CaseInsensitiveOption),
-               "C:/Users/********/"),  // windows with forward slashes
-    RegReplace(QRegularExpression("(?<!\\\\w)\\/home\\/[^\\/]+\\/", QRegularExpression::CaseInsensitiveOption),
-               "/home/********/"),  // linux
-    RegReplace(QRegularExpression("(?<!\\\\w)\\/Users\\/[^\\/]+\\/", QRegularExpression::CaseInsensitiveOption),
-               "/Users/********/"),  // macos
-    RegReplace(QRegularExpression("\\(Session ID is [^\\)]+\\)", QRegularExpression::CaseInsensitiveOption),
-               "(Session ID is <SESSION_TOKEN>)"),  // SESSION_TOKEN
-    RegReplace(QRegularExpression("new refresh token: \"[^\"]+\"", QRegularExpression::CaseInsensitiveOption),
-               "new refresh token: \"<TOKEN>\""),  // refresh token
-    RegReplace(QRegularExpression("\"device_code\" :  \"[^\"]+\"", QRegularExpression::CaseInsensitiveOption),
-               "\"device_code\" :  \"<DEVICE_CODE>\""),  // device code
+    RegReplace(QRegularExpression(QStringLiteral("([A-Za-z]:\\\\Users\\\\)[^\\\\\\r\\n]+\\\\"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1********\\")),  // windows on any drive
+    RegReplace(QRegularExpression(QStringLiteral("([A-Za-z]:\\/Users\\/)[^\\/\\r\\n]+\\/"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1********/")),  // windows forward slashes on any drive
+    RegReplace(QRegularExpression(QStringLiteral("(?<!\\w)\\/home\\/[^\\/\\r\\n]+\\/"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("/home/********/")),  // linux
+    RegReplace(QRegularExpression(QStringLiteral("(?<!\\w)\\/Users\\/[^\\/\\r\\n]+\\/"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("/Users/********/")),  // macos
+    RegReplace(QRegularExpression(QStringLiteral("\\(Session ID is [^\\)]+\\)"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("(Session ID is <SESSION_TOKEN>)")),  // SESSION_TOKEN
+    RegReplace(QRegularExpression(QStringLiteral("new refresh token: \"[^\"]+\""), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("new refresh token: \"<TOKEN>\"")),  // refresh token
+    RegReplace(QRegularExpression(QStringLiteral("\"device_code\"\\s*:\\s*\"[^\"]+\""), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\"device_code\" :  \"<DEVICE_CODE>\"")),  // device code
+    RegReplace(QRegularExpression(QStringLiteral("(--accessToken(?:=|\\s+))\\S+")),
+               QStringLiteral("\\1<ACCESS_TOKEN>")),
+    RegReplace(QRegularExpression(QStringLiteral("(--uuid(?:=|\\s+))\\S+")),
+               QStringLiteral("\\1<UUID>")),
+    RegReplace(QRegularExpression(QStringLiteral("(--clientId(?:=|\\s+))\\S+")),
+               QStringLiteral("\\1<CLIENT_ID>")),
+    RegReplace(QRegularExpression(QStringLiteral("(--xuid(?:=|\\s+))\\S+")),
+               QStringLiteral("\\1<XUID>")),
+    RegReplace(QRegularExpression(QStringLiteral("token:[^:\\s]+:[^:\\s]+")),
+               QStringLiteral("token:<ACCESS_TOKEN>:<PROFILE_ID>")),
+    RegReplace(QRegularExpression(QStringLiteral("(Authorization\\s*:\\s*Bearer\\s+)\\S+"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1<BEARER_TOKEN>")),
+    RegReplace(QRegularExpression(QStringLiteral("\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\b")),
+               QStringLiteral("<JWT_TOKEN>")),
+    RegReplace(QRegularExpression(
+                   QStringLiteral("(\"(?:accessToken|access_token|refresh_token|clientToken|id_token)\"\\s*:\\s*)\"[^\"]+\""),
+                   QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1\"<REDACTED>\"")),
+    RegReplace(QRegularExpression(QStringLiteral("((?:https?|socks5h?)://)([^/\\s:@]+):([^/\\s@]+)@"),
+                                  QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1***:***@")),
 };
 
 void anonymizeLog(QString& log)
 {
-    for (auto rule : anonymizeRules) {
+    for (const auto& rule : anonymizeRules) {
         log.replace(rule.reg, rule.with);
     }
 }

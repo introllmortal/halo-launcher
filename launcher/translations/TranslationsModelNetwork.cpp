@@ -30,9 +30,13 @@ void TranslationsModel::downloadIndex()
     if (d->m_indexJob || d->m_downloadJob) {
         return;
     }
+    auto* app = APPLICATION_DYN;
+    if (!app || !app->network() || !app->metacache()) {
+        return;
+    }
     qDebug() << "Downloading Translations Index...";
-    d->m_indexJob.reset(new NetJob("Translations Index", APPLICATION->network()));
-    const MetaEntryPtr entry = APPLICATION->metacache()->resolveEntry("translations", "index_v2.json");
+    d->m_indexJob.reset(new NetJob("Translations Index", app->network()));
+    const MetaEntryPtr entry = app->metacache()->resolveEntry("translations", "index_v2.json");
     entry->setStale(true);
     auto task = Net::Download::makeCached(QUrl(BuildConfig.TRANSLATION_FILES_URL + "index_v2.json"), entry);
     d->m_indexTask = task.get();

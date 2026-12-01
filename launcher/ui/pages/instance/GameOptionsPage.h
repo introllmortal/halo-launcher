@@ -56,7 +56,7 @@ class GameOptionsPage : public QWidget, public BasePage {
     QIcon icon() const override { return QIcon::fromTheme("settings"); }
     QString id() const override { return QStringLiteral("gameoptions"); }
     QString helpPage() const override { return QStringLiteral("Game-Options-management"); }
-    void retranslate() override {}
+    void retranslate() override;
 
    private slots:
     void reloadAll();

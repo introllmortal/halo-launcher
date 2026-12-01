@@ -69,7 +69,8 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAb
 {
     d = std::make_unique<Private>();
     d->m_dir.setPath(path);
-    d->m_selectedLanguage = APPLICATION->settings()->get("Language").toString();
+    auto* app = APPLICATION_DYN;
+    d->m_selectedLanguage = (app && app->settings()) ? app->settings()->get("Language").toString() : QString();
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
     selectLanguage(d->m_selectedLanguage);
@@ -102,7 +103,9 @@ void TranslationsModel::indexReceived()
             language = getSystemLanguage();
         }
         selectLanguage(language);
-        APPLICATION->settings()->set("Language", selectedLanguage());
+        if (auto* app = APPLICATION_DYN; app && app->settings()) {
+            app->settings()->set("Language", selectedLanguage());
+        }
         d->m_noLanguageSet = false;
     }
 
@@ -161,9 +164,9 @@ void TranslationsModel::reloadLocalFiles()
     const auto indexPath = d->m_dir.absoluteFilePath("index_v2.json");
     if (!QFileInfo::exists(indexPath)) {
         downloadIndex();
-        return;
+    } else {
+        readIndex(indexPath, languages);
     }
-    readIndex(indexPath, languages);
     if (!languages.contains(g_builtinRuCode)) {
         languages.insert(g_builtinRuCode, Language(g_builtinRuCode));
     }
@@ -336,7 +339,9 @@ std::optional<Language> TranslationsModel::findLanguageAsOptional(const QString&
 
 void TranslationsModel::setUseSystemLocale(const bool useSystemLocale) const
 {
-    APPLICATION->settings()->set("UseSystemLocale", useSystemLocale);
+    if (auto* app = APPLICATION_DYN; app && app->settings()) {
+        app->settings()->set("UseSystemLocale", useSystemLocale);
+    }
     QLocale::setDefault(useSystemLocale ? QLocale::system() : QLocale(selectedLanguage()));
 }
 
@@ -381,7 +386,8 @@ bool TranslationsModel::selectLanguage(QString key) const
      * In a multithreaded application, the default locale should be set at application startup, before any non-GUI threads are created.
      * This function is not reentrant.
      */
-    const bool useSystemLocale = APPLICATION->settings()->get("UseSystemLocale").toBool();
+    auto* app = APPLICATION_DYN;
+    const bool useSystemLocale = (app && app->settings()) ? app->settings()->get("UseSystemLocale").toBool() : false;
     QLocale::setDefault(useSystemLocale ? QLocale::system() : QLocale(langCode));
 
     // if it's the default UI language, finish
@@ -392,9 +398,13 @@ bool TranslationsModel::selectLanguage(QString key) const
 
     // otherwise install new translations
     bool successful = false;
-    // FIXME: this is likely never present. FIX IT.
     d->m_qtTranslator = std::make_unique<QTranslator>();
-    if (d->m_qtTranslator->load("qt_" + langCode, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+    bool qtLoaded = d->m_qtTranslator->load("qt_" + langCode, QLibraryInfo::path(QLibraryInfo::TranslationsPath));
+    if (!qtLoaded && langCode.startsWith(QStringLiteral("ru"), Qt::CaseInsensitive)) {
+        ensureHaloTranslationsResource();
+        qtLoaded = d->m_qtTranslator->load(QStringLiteral(":/i18n/qtbase_ru.qm"));
+    }
+    if (qtLoaded) {
         qDebug() << "Loading Qt Language File for" << langCode.toLocal8Bit().constData() << "...";
         if (!QCoreApplication::installTranslator(d->m_qtTranslator.get())) {
             qCritical() << "Loading Qt Language File failed.";

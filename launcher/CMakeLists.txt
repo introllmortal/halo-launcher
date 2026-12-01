@@ -1340,10 +1340,22 @@ qt_add_translation(HALO_QM_FILES
     translations/halo_crash_detectors_ru.ts
 )
 set_source_files_properties(${HALO_QM_FILES} PROPERTIES GENERATED TRUE)
+find_file(HALO_QTBASE_RU_QM
+    NAMES qtbase_ru.qm
+    HINTS
+        "${Qt6_DIR}/../../../translations"
+        "${QT_TRANSLATIONS_DIR}"
+)
+set(HALO_QTBASE_RU_QRC_ENTRY "")
+set(HALO_TRANSLATION_DEPENDS ${HALO_QM_FILES})
+if(HALO_QTBASE_RU_QM)
+    set(HALO_QTBASE_RU_QRC_ENTRY "    <file alias=\"qtbase_ru.qm\">${HALO_QTBASE_RU_QM}</file>\n")
+    list(APPEND HALO_TRANSLATION_DEPENDS "${HALO_QTBASE_RU_QM}")
+endif()
 set(HALO_TRANSLATIONS_QRC "${CMAKE_CURRENT_BINARY_DIR}/halo_translations.qrc")
 file(WRITE "${HALO_TRANSLATIONS_QRC}"
-    "<RCC>\n  <qresource prefix=\"/i18n\">\n    <file alias=\"halo_ui_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_ui_ru.qm</file>\n    <file alias=\"halo_dialogs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_dialogs_ru.qm</file>\n    <file alias=\"halo_tools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_tools_ru.qm</file>\n    <file alias=\"halo_modtools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_modtools_ru.qm</file>\n    <file alias=\"halo_packs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_packs_ru.qm</file>\n    <file alias=\"halo_game_config_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_game_config_ru.qm</file>\n    <file alias=\"halo_shaders_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_shaders_ru.qm</file>\n    <file alias=\"halo_crash_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_ru.qm</file>\n    <file alias=\"halo_crash_detectors_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_detectors_ru.qm</file>\n  </qresource>\n</RCC>\n")
-set_source_files_properties("${HALO_TRANSLATIONS_QRC}" PROPERTIES OBJECT_DEPENDS "${HALO_QM_FILES}")
+    "<RCC>\n  <qresource prefix=\"/i18n\">\n    <file alias=\"halo_ui_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_ui_ru.qm</file>\n    <file alias=\"halo_dialogs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_dialogs_ru.qm</file>\n    <file alias=\"halo_tools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_tools_ru.qm</file>\n    <file alias=\"halo_modtools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_modtools_ru.qm</file>\n    <file alias=\"halo_packs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_packs_ru.qm</file>\n    <file alias=\"halo_game_config_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_game_config_ru.qm</file>\n    <file alias=\"halo_shaders_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_shaders_ru.qm</file>\n    <file alias=\"halo_crash_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_ru.qm</file>\n    <file alias=\"halo_crash_detectors_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_detectors_ru.qm</file>\n${HALO_QTBASE_RU_QRC_ENTRY}  </qresource>\n</RCC>\n")
+set_source_files_properties("${HALO_TRANSLATIONS_QRC}" PROPERTIES OBJECT_DEPENDS "${HALO_TRANSLATION_DEPENDS}")
 
 qt_add_resources(LAUNCHER_RESOURCES
     resources/backgrounds/backgrounds.qrc

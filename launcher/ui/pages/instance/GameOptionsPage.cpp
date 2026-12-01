@@ -47,6 +47,29 @@ void GameOptionsPage::openedImpl()
     reloadAll();
 }
 
+void GameOptionsPage::retranslate()
+{
+    if (m_reloadBtn) {
+        m_reloadBtn->setText(tr("Reload"));
+    }
+    if (m_saveBtn) {
+        m_saveBtn->setText(tr("Save Changes"));
+    }
+    if (m_tabs && m_tabs->count() >= 4) {
+        m_tabs->setTabText(0, tr("Basic"));
+        m_tabs->setTabText(1, tr("Sodium / Embeddium"));
+        m_tabs->setTabText(2, tr("Graphics Mods"));
+        m_tabs->setTabText(3, tr("All Options (options.txt)"));
+    }
+    if (m_rawFilterEdit) {
+        m_rawFilterEdit->setPlaceholderText(tr("Search options.txt key or value..."));
+    }
+    if (m_rawTable) {
+        m_rawTable->setHorizontalHeaderLabels({ tr("Key"), tr("Value") });
+    }
+    reloadAll();
+}
+
 void GameOptionsPage::buildUi()
 {
     auto* root = new QVBoxLayout(this);
