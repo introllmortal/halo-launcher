@@ -16,6 +16,9 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QCryptographicHash>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTranslator>
 
@@ -58,6 +61,8 @@ GitHubRelease makeCanonicalHaloRelease(const QString& version)
     addAsset(6, QStringLiteral("HaloLauncher-macOS-arm64-%1.zip").arg(version));
     addAsset(7, QStringLiteral("HaloLauncher-Windows-MSVC-arm64-%1.zip").arg(version));
     addAsset(8, QStringLiteral("HaloLauncher-Linux-arm64-%1-Qt5.tar.gz").arg(version));
+    addAsset(9, QStringLiteral("SHA256SUMS.txt"));
+    addAsset(10, QStringLiteral("HaloLauncher-Windows-MSVC-Setup-%1.exe.sha256").arg(version));
     return release;
 }
 }  // namespace
@@ -203,6 +208,86 @@ class UpdaterTest : public QObject {
         QCOMPARE(dialogsTranslator.translate("ReleaseNotesDialog", "Open on GitHub"), QStringLiteral("Открыть на GitHub"));
         QCOMPARE(dialogsTranslator.translate("QObject", "Halo Dark"), QStringLiteral("Halo Тёмная"));
         QCOMPARE(dialogsTranslator.translate("AboutDialog", "Credits"), QStringLiteral("Авторы"));
+    }
+
+    void findsPerFileAndSha256SumsChecksumAssets()
+    {
+        GitHubRelease release = makeCanonicalHaloRelease(QStringLiteral("2.1.0"));
+        GitHubReleaseAsset targetSetup;
+        targetSetup.id = 1;
+        targetSetup.name = QStringLiteral("HaloLauncher-Windows-MSVC-Setup-2.1.0.exe");
+
+        // Exact sidecar matches first when both .sha256 and SHA256SUMS.txt exist
+        const GitHubReleaseAsset sidecar = HaloUpdater::findChecksumAsset(release, targetSetup);
+        QVERIFY(sidecar.isValid());
+        QCOMPARE(sidecar.name, QStringLiteral("HaloLauncher-Windows-MSVC-Setup-2.1.0.exe.sha256"));
+
+        // Falls back to SHA256SUMS.txt when no per-asset sidecar exists
+        GitHubReleaseAsset targetPortable;
+        targetPortable.id = 2;
+        targetPortable.name = QStringLiteral("HaloLauncher-Windows-MSVC-Portable-2.1.0.zip");
+        const GitHubReleaseAsset sumsAsset = HaloUpdater::findChecksumAsset(release, targetPortable);
+        QVERIFY(sumsAsset.isValid());
+        QCOMPARE(sumsAsset.name, QStringLiteral("SHA256SUMS.txt"));
+
+        // Returns invalid asset cleanly for legacy releases without checksum assets
+        GitHubRelease legacyRelease;
+        legacyRelease.id = 77;
+        legacyRelease.tag_name = QStringLiteral("v2.1.0");
+        legacyRelease.assets.append(targetPortable);
+        QVERIFY(!HaloUpdater::findChecksumAsset(legacyRelease, targetPortable).isValid());
+    }
+
+    void parsesSha256SumsAndBareChecksums()
+    {
+        const QString expectedSetupHash = QStringLiteral("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        const QString expectedZipHash = QStringLiteral("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210");
+        const QByteArray multiLinePayload =
+            QStringLiteral(
+                "# Release checksums\n"
+                "%1  HaloLauncher-Windows-MSVC-Setup-2.1.2.exe\n"
+                "%2 *dist/HaloLauncher-Windows-MSVC-Portable-2.1.2.zip\n")
+                .arg(expectedSetupHash.toUpper(), expectedZipHash)
+                .toUtf8();
+
+        QCOMPARE(HaloUpdater::parseExpectedSha256(multiLinePayload, QStringLiteral("HaloLauncher-Windows-MSVC-Setup-2.1.2.exe")),
+                 expectedSetupHash);
+        QCOMPARE(HaloUpdater::parseExpectedSha256(multiLinePayload, QStringLiteral("HaloLauncher-Windows-MSVC-Portable-2.1.2.zip")),
+                 expectedZipHash);
+        QVERIFY(HaloUpdater::parseExpectedSha256(multiLinePayload, QStringLiteral("missing.zip")).isEmpty());
+
+        const QByteArray bareHashPayload = QStringLiteral("%1\n").arg(expectedZipHash.toUpper()).toUtf8();
+        QCOMPARE(HaloUpdater::parseExpectedSha256(bareHashPayload, QStringLiteral("any-asset.zip")), expectedZipHash);
+
+        const QByteArray malformedPayload = QByteArrayLiteral("not-a-valid-sha256  HaloLauncher.zip\n");
+        QVERIFY(HaloUpdater::parseExpectedSha256(malformedPayload, QStringLiteral("HaloLauncher.zip")).isEmpty());
+    }
+
+    void verifiesFileSha256MatchAndMismatch()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString artifactPath = tempDir.filePath(QStringLiteral("HaloLauncher-Portable.zip"));
+        const QByteArray payloadBytes = QByteArrayLiteral("Halo Launcher deterministic release payload");
+
+        {
+            QFile outFile(artifactPath);
+            QVERIFY(outFile.open(QIODevice::WriteOnly));
+            QCOMPARE(outFile.write(payloadBytes), payloadBytes.size());
+        }
+
+        const QString expectedHash =
+            QString::fromLatin1(QCryptographicHash::hash(payloadBytes, QCryptographicHash::Sha256).toHex()).toLower();
+
+        QString actualHash;
+        QVERIFY(HaloUpdater::verifyFileSha256(artifactPath, expectedHash.toUpper(), &actualHash));
+        QCOMPARE(actualHash, expectedHash);
+
+        const QString wrongHash = QString(64, QLatin1Char('0'));
+        QString mismatchActualHash;
+        QVERIFY(!HaloUpdater::verifyFileSha256(artifactPath, wrongHash, &mismatchActualHash));
+        QCOMPARE(mismatchActualHash, expectedHash);
+        QVERIFY(!HaloUpdater::verifyFileSha256(artifactPath, QStringLiteral("short-hex")));
     }
 };
 

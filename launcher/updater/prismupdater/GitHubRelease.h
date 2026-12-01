@@ -39,7 +39,7 @@ struct GitHubReleaseAsset {
     QDateTime updated_at;
     QString browser_download_url;
 
-    bool isValid() { return id > 0; }
+    bool isValid() const { return id > 0; }
 };
 
 struct GitHubRelease {

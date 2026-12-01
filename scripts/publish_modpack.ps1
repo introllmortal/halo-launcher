@@ -65,8 +65,10 @@ if (-not $Token) {
     $Token = $env:GH_TOKEN
 }
 if (-not $Token) {
-    # Check default known location or prompt
-    $Token = Read-Host -Prompt "Enter GitHub Personal Access Token (repo scope)"
+    $secureToken = Read-Host -Prompt "Enter GitHub Personal Access Token (repo scope)" -AsSecureString
+    if ($secureToken -and $secureToken.Length -gt 0) {
+        $Token = [System.Net.NetworkCredential]::new([string]::Empty, $secureToken).Password
+    }
 }
 
 if (-not $Token) {
@@ -193,50 +195,6 @@ if (Test-Path $stagedModsDir) {
     Write-Host "Generated manifest_mods.json with $($manifestList.Count) mods." -ForegroundColor Green
 }
 
-# 5.2 Generate delta_manifest.json for Content-Addressable Delta Sync
-Write-Host "[1.2/5] Generating delta_manifest.json for Content-Addressable Delta Sync..." -ForegroundColor Yellow
-$deltaFolders = @("mods", "config", "kubejs")
-$deltaFiles = [System.Collections.Generic.List[PSObject]]::new()
-
-foreach ($folder in $deltaFolders) {
-    $targetDir = Join-Path $stagedMinecraft $folder
-    if (Test-Path $targetDir) {
-        $files = Get-ChildItem -Path $targetDir -Recurse -File | Sort-Object FullName
-        foreach ($file in $files) {
-            $relPath = $file.FullName.Substring($stagedMinecraft.Length).TrimStart('\', '/').Replace('\', '/')
-            $relPath = $relPath.TrimStart('/')
-            $fileHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA1).Hash.ToLowerInvariant()
-            $fileSize = $file.Length
-            $fileUrl = "https://raw.githubusercontent.com/$Repo/v$Version/.minecraft/$relPath"
-
-            $deltaFiles.Add([PSCustomObject]@{
-                path   = $relPath
-                sha1   = $fileHash
-                size   = $fileSize
-                action = "update"
-                url    = $fileUrl
-            })
-        }
-    }
-}
-
-$deltaManifestObj = [PSCustomObject]@{
-    version = $Version
-    files   = $deltaFiles
-    remove  = @()
-}
-
-$deltaManifestJson = $deltaManifestObj | ConvertTo-Json -Depth 5
-Set-Content -Path (Join-Path $stagingDir "delta_manifest.json") -Value $deltaManifestJson -Encoding UTF8
-Set-Content -Path (Join-Path $stagedMinecraft "delta_manifest.json") -Value $deltaManifestJson -Encoding UTF8
-
-if (-not (Test-Path $OutputDir)) {
-    New-Item -ItemType Directory -Path $OutputDir | Out-Null
-}
-$deltaManifestOutPath = Join-Path $OutputDir "delta_manifest.json"
-Set-Content -Path $deltaManifestOutPath -Value $deltaManifestJson -Encoding UTF8
-Write-Host "Generated delta_manifest.json with $($deltaFiles.Count) entries across mods, config, kubejs." -ForegroundColor Green
-
 # 6. Compress into Zip
 Write-Host "[2/5] Creating release archive..." -ForegroundColor Yellow
 if (-not (Test-Path $OutputDir)) {
@@ -292,23 +250,32 @@ $uploadUri = $uploadUrlTemplate -replace '\{.*\}', ("?name=" + [System.Uri]::Esc
 
 try {
     Write-Host "Streaming upload via curl ($zipSizeMb MB)..." -ForegroundColor Cyan
-    $curlArgs = @(
-        "-s", "-S",
-        "-X", "POST",
-        "-H", "Authorization: token $Token",
-        "-H", "Accept: application/vnd.github.v3+json",
-        "-H", "Content-Type: application/zip",
-        "-H", "User-Agent: HaloLauncher-ModpackPublisher",
-        "--data-binary", "@$zipFilePath",
-        "$uploadUri"
-    )
-    $uploadOutput = & curl.exe $curlArgs
-    $assetUpload = $uploadOutput | ConvertFrom-Json
-    if ($assetUpload.browser_download_url) {
-        $downloadUrl = $assetUpload.browser_download_url
-        Write-Host "Asset uploaded successfully: $downloadUrl" -ForegroundColor Green
-    } else {
-        throw "Curl response did not contain browser_download_url: $uploadOutput"
+    $curlConfigFile = [System.IO.Path]::GetTempFileName()
+    try {
+        Set-Content -Path $curlConfigFile -Value ('header = "Authorization: token ' + $Token + '"') -Encoding ASCII
+        $curlArgs = @(
+            "-s", "-S", "--fail-with-body",
+            "-K", $curlConfigFile,
+            "-X", "POST",
+            "-H", "Accept: application/vnd.github.v3+json",
+            "-H", "Content-Type: application/zip",
+            "-H", "User-Agent: HaloLauncher-ModpackPublisher",
+            "--data-binary", "@$zipFilePath",
+            "$uploadUri"
+        )
+        $uploadOutput = & curl.exe $curlArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "curl.exe failed with exit code $LASTEXITCODE`: $uploadOutput"
+        }
+        $assetUpload = $uploadOutput | ConvertFrom-Json
+        if ($assetUpload.browser_download_url) {
+            $downloadUrl = $assetUpload.browser_download_url
+            Write-Host "Asset uploaded successfully: $downloadUrl" -ForegroundColor Green
+        } else {
+            throw "Curl response did not contain browser_download_url: $uploadOutput"
+        }
+    } finally {
+        Remove-Item -LiteralPath $curlConfigFile -Force -ErrorAction SilentlyContinue
     }
 } catch {
     Write-Warning "Direct asset upload failed or asset already exists. Checking release assets..."
@@ -321,45 +288,6 @@ try {
         Write-Error "Upload failed: $_"
         exit 1
     }
-}
-
-# 8.1 Upload delta_manifest.json to GitHub Release
-$deltaDownloadUrl = $null
-if (Test-Path $deltaManifestOutPath) {
-    Write-Host "[4.1/5] Uploading delta_manifest.json to GitHub Release..." -ForegroundColor Yellow
-    $deltaManifestName = "delta_manifest.json"
-    $deltaUploadUri = $uploadUrlTemplate -replace '\{.*\}', ("?name=" + [System.Uri]::EscapeDataString($deltaManifestName))
-    try {
-        $curlArgs = @(
-            "-s", "-S",
-            "-X", "POST",
-            "-H", "Authorization: token $Token",
-            "-H", "Accept: application/vnd.github.v3+json",
-            "-H", "Content-Type: application/json",
-            "-H", "User-Agent: HaloLauncher-ModpackPublisher",
-            "--data-binary", "@$deltaManifestOutPath",
-            "$deltaUploadUri"
-        )
-        $uploadOutput = & curl.exe $curlArgs
-        $deltaAssetUpload = $uploadOutput | ConvertFrom-Json
-        if ($deltaAssetUpload.browser_download_url) {
-            $deltaDownloadUrl = $deltaAssetUpload.browser_download_url
-            Write-Host "Delta manifest asset uploaded successfully: $deltaDownloadUrl" -ForegroundColor Green
-        }
-    } catch {
-        Write-Warning "Direct delta_manifest.json asset upload failed. Checking release assets..."
-        $assets = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/$($releaseResponse.id)/assets" -Headers $headers -ErrorAction SilentlyContinue
-        $matchedAsset = $assets | Where-Object { $_.name -eq $deltaManifestName }
-        if ($matchedAsset) {
-            $deltaDownloadUrl = $matchedAsset.browser_download_url
-            Write-Host "Reusing existing delta manifest asset: $deltaDownloadUrl" -ForegroundColor Green
-        } else {
-            Write-Warning "Could not upload or find delta_manifest.json asset."
-        }
-    }
-}
-if (-not $deltaDownloadUrl) {
-    $deltaDownloadUrl = "https://raw.githubusercontent.com/$Repo/v$Version/.minecraft/delta_manifest.json"
 }
 
 # 9. Update updates.json on GitHub
@@ -402,8 +330,6 @@ $newVersionEntry = [PSCustomObject]@{
     url = $downloadUrl
     download_url = $downloadUrl
     downloadUrl = $downloadUrl
-    delta_manifest_url = $deltaDownloadUrl
-    delta_manifest = $deltaManifestObj
 }
 
 # Prepend latest version so it's first
@@ -433,13 +359,13 @@ $putResult = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/contents
 # Also sync local git repository if explicitly provided
 if ($LocalRepoPath -and (Test-Path $LocalRepoPath)) {
     Set-Content -Path (Join-Path $LocalRepoPath "updates.json") -Value $updatedJsonString -Encoding UTF8
-    if (Test-Path $deltaManifestOutPath) {
-        Copy-Item -Path $deltaManifestOutPath -Destination (Join-Path $LocalRepoPath "delta_manifest.json") -Force
-    }
     try {
-        git -C $LocalRepoPath add updates.json delta_manifest.json
-        git -C $LocalRepoPath commit -m "chore: update modpack manifest for v$Version with delta sync"
+        git -C $LocalRepoPath add updates.json
+        if ($LASTEXITCODE -ne 0) { throw "git add failed" }
+        git -C $LocalRepoPath commit -m "chore: update modpack manifest for v$Version"
+        if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
         git -C $LocalRepoPath push origin main
+        if ($LASTEXITCODE -ne 0) { throw "git push failed" }
         Write-Host "Local repository synchronized with remote." -ForegroundColor Green
     } catch {
         Write-Warning "Could not push local git repository: $_"

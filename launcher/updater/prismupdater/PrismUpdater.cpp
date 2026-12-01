@@ -707,7 +707,59 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
         return showFatalErrorMessage(tr("Failed to Download"), tr("Failed to download the selected asset."));
     }
 
+    if (!verifyDownloadedAsset(release, selected_asset, file)) {
+        return;
+    }
+
     performInstall(file);
+}
+
+bool PrismUpdaterApp::verifyDownloadedAsset(const GitHubRelease& release,
+                                            const GitHubReleaseAsset& asset,
+                                            const QFileInfo& downloadedFile)
+{
+    const auto checksumAsset = HaloUpdater::findChecksumAsset(release, asset);
+    if (!checksumAsset.isValid()) {
+        qWarning() << "No SHA-256 checksum asset found for" << asset.name << "in" << release.tag_name << "- skipping integrity check";
+        return true;
+    }
+
+    const QUrl checksumUrl(checksumAsset.browser_download_url);
+    qDebug() << "Downloading checksum file" << checksumUrl << "for" << asset.name;
+    auto [checksumDownload, checksumBytes] = Net::Download::makeByteArray(checksumUrl);
+    checksumDownload->setNetwork(m_network.get());
+    ProgressDialog progressDialog;
+    progressDialog.adjustSize();
+    progressDialog.execWithTask(checksumDownload.get());
+
+    if (!checksumDownload->wasSuccessful() || !checksumBytes) {
+        QFile::remove(downloadedFile.absoluteFilePath());
+        showFatalErrorMessage(
+            tr("Checksum Verification Failed"),
+            tr("Failed to download SHA-256 checksum file \"%1\" (%2).").arg(checksumAsset.name, checksumDownload->failReason()));
+        return false;
+    }
+
+    const QString expectedHash = HaloUpdater::parseExpectedSha256(*checksumBytes, asset.name);
+    if (expectedHash.isEmpty()) {
+        QFile::remove(downloadedFile.absoluteFilePath());
+        showFatalErrorMessage(
+            tr("Checksum Verification Failed"),
+            tr("Checksum file \"%1\" did not contain a valid SHA-256 hash for \"%2\".").arg(checksumAsset.name, asset.name));
+        return false;
+    }
+
+    QString actualHash;
+    if (!HaloUpdater::verifyFileSha256(downloadedFile.absoluteFilePath(), expectedHash, &actualHash)) {
+        QFile::remove(downloadedFile.absoluteFilePath());
+        showFatalErrorMessage(tr("Checksum Verification Failed"),
+                              tr("Downloaded file \"%1\" failed SHA-256 verification.\nExpected: %2\nActual: %3")
+                                  .arg(asset.name, expectedHash, actualHash.isEmpty() ? tr("<unreadable>") : actualHash));
+        return false;
+    }
+
+    qDebug() << "Verified SHA-256 for" << asset.name << ":" << actualHash;
+    return true;
 }
 
 QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset)

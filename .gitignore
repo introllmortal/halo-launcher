@@ -65,3 +65,5 @@ flatbuild
 
 # Local modpack output
 dist_modpack/
+dist/
+NSISPlugins/
