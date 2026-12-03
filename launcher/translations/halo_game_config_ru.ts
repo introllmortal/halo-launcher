@@ -108,6 +108,7 @@
     <message><source>View Bobbing</source><translation>Покачивание камеры</translation></message>
     <message><source>Preset "%1" applied. Click "Save Changes" to write config files.</source><translation>Применён профиль «%1». Нажмите «Сохранить изменения», чтобы записать конфиги.</translation></message>
     <message><source>Auto-tuned to "%1" based on your hardware. Click "Save Changes" to apply.</source><translation>Автоподбор под ваше железо: выбран профиль «%1». Нажмите «Сохранить изменения».</translation></message>
+    <message><source>Ready: settings tuned for your PC and this modpack. Click "Save Changes" to apply.</source><translation>Готово: настройки подобраны под ваш ПК и эту сборку. Нажмите «Сохранить изменения».</translation></message>
     <message><source>Unknown GPU</source><translation>Неизвестная видеокарта</translation></message>
     <message><source>%1 (%2 GB VRAM) • %3 GB RAM • %4 threads</source><translation>%1 (%2 ГБ VRAM) • %3 ГБ ОЗУ • %4 потоков</translation></message>
     <message><source>%1 • %2 GB RAM • %3 threads</source><translation>%1 • %2 ГБ ОЗУ • %3 потоков</translation></message>

@@ -20,6 +20,8 @@
 #include <QString>
 #include <cstdint>
 
+class MinecraftInstance;
+
 namespace GameGraphicsAdvisor {
 
 enum class QualityPreset {
@@ -67,9 +69,27 @@ struct PresetValues {
     int cpuRenderAheadLimit = 3;
 };
 
+struct PackProfile {
+    int modCount = 0;
+    bool hasShadersEnabled = false;
+    bool hasSodiumOrEmbeddium = false;
+    bool hasOptimizationMods = false;
+    bool hasDistantHorizons = false;
+    int displayRefreshHz = 60;
+    int displayWidth = 1920;
+    int displayHeight = 1080;
+};
+
+struct SmartTuningResult {
+    QualityPreset closestPreset = QualityPreset::Medium;
+    PresetValues values;
+};
+
 HardwareProfile detectSystemHardware();
 QualityPreset recommendPreset(const HardwareProfile& hw);
 PresetValues presetValues(QualityPreset preset, int cpuThreads = 0);
+PackProfile inspectInstance(const MinecraftInstance* instance);
+SmartTuningResult computeSmartTuning(const HardwareProfile& hw, const PackProfile& pack);
 QString presetDisplayName(QualityPreset preset);
 QString formatHardwareSummary(const HardwareProfile& hw);
 

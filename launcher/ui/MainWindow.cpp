@@ -120,6 +120,7 @@
 #include "ui/instanceview/InstanceDelegate.h"
 #include "ui/instanceview/InstanceProxyModel.h"
 #include "ui/instanceview/InstanceView.h"
+#include "ui/pages/instance/ManagedPackUpdateChecker.h"
 #include "ui/pages/instance/ManagedPackUpdater.h"
 #include "ui/pages/instance/PackSnapshot.h"
 #include "ui/themes/ITheme.h"
@@ -591,6 +592,18 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     retranslateUi();
     QTimer::singleShot(1500, this, [this]() { ReleaseNotesDialog::checkAndPromptIfUpdated(this); });
+    QTimer::singleShot(2000, this, [this]() {
+        ManagedPackUpdater::checkHaloPacksInBackground(
+            APPLICATION->instances(),
+            APPLICATION->network(),
+            this,
+            [this](BaseInstance* updatedInstance) {
+                if (updatedInstance && updatedInstance == m_selectedInstance && m_inspector) {
+                    const QIcon icon = APPLICATION->icons()->getIcon(updatedInstance->iconKey());
+                    m_inspector->setInstance(updatedInstance, icon);
+                }
+            });
+    });
 }
 
 // macOS always has a native menu bar, so these fixes are not applicable

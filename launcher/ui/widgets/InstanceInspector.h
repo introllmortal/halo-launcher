@@ -21,9 +21,12 @@
 #include <QWidget>
 #include <optional>
 
+#include "ui/pages/instance/ServerPingTask.h"
 #include "ui/widgets/QuickJoinHelper.h"
 
 class BaseInstance;
+class InstanceHeroHeader;
+class ServerStatusCard;
 class Task;
 class QAction;
 class QFrame;
@@ -78,6 +81,8 @@ class InstanceInspector : public QWidget {
     QToolButton* makeGridButton(const QString& iconName, QAction* action, QWidget* parent);
     void updatePlayButtonState();
     void updateQuickJoinState(bool animateVisibility);
+    void startQuickJoinPing(bool forceRefresh);
+    void triggerQuickJoin();
     void updatePinButtonState();
     void updateMetadata(BaseInstance* instance, bool animateVisibility);
     void updateSessionMetrics();
@@ -95,6 +100,7 @@ class InstanceInspector : public QWidget {
     QPushButton* m_emptyAddButton = nullptr;
 
     // Instance details state
+    InstanceHeroHeader* m_heroHeader = nullptr;
     QToolButton* m_iconButton = nullptr;
     QLabel* m_titleLabel = nullptr;
     QToolButton* m_pinButton = nullptr;
@@ -117,13 +123,14 @@ class InstanceInspector : public QWidget {
 
     QToolButton* m_playButton = nullptr;
     QToolButton* m_quickJoinButton = nullptr;
+    ServerStatusCard* m_serverCard = nullptr;
     QMenu* m_quickJoinMenu = nullptr;
     std::optional<QuickJoinHelper::Target> m_activeQuickJoin;
     QPointer<Task> m_quickJoinPingTask;
     QString m_pingInstanceId;
     QString m_pingAddressKey;
     qint64 m_lastPingMs = 0;
-    std::optional<int> m_lastPingPlayers;
+    std::optional<ServerPingTask::ServerPingInfo> m_lastPingInfo;
     QPushButton* m_updatePackButton = nullptr;
     QPushButton* m_rollbackButton = nullptr;
     QPushButton* m_editButton = nullptr;

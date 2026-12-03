@@ -76,6 +76,9 @@ void applyToLauncherPage(QWidget* page)
                 "How many files can download simultaneously. Lower this to 3-4 if a server resets connections (HTTP 429).");
     attachNamed(page, "timeoutSecondsLabel",
                 "How long the launcher waits for a stalled server reply before retrying.");
+    attachNamed(page, "discordRpcCheckBox",
+                "Shows the modpack and server you are currently playing in your Discord profile status. "
+                "Works automatically when Discord is running.");
 }
 
 void applyToJavaSettings(QWidget* widget)

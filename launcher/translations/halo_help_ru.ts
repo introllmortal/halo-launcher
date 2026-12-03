@@ -181,5 +181,9 @@ Recommended: 4096-6144 MiB for typical modpacks. Leaving at least 4 GiB free for
         <source>Imports a skin (and cape if worn) from an official Java Edition player username.</source>
         <translation>Загружает скин (и плащ, если есть) по нику официального игрока Minecraft Java Edition.</translation>
     </message>
+    <message>
+        <source>Shows the modpack and server you are currently playing in your Discord profile status. Works automatically when Discord is running.</source>
+        <translation>Показывает в профиле Discord сборку и сервер, на котором вы сейчас играете. Работает автоматически, когда запущен Discord.</translation>
+    </message>
 </context>
 </TS>

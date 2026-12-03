@@ -430,20 +430,19 @@ void GameOptionsPage::applyPreset(int presetIndex)
 void GameOptionsPage::applyAutoHardwarePreset()
 {
     const auto hw = GameGraphicsAdvisor::detectSystemHardware();
-    const auto preset = GameGraphicsAdvisor::recommendPreset(hw);
+    const auto packProfile = GameGraphicsAdvisor::inspectInstance(m_instance);
+    const auto tuned = GameGraphicsAdvisor::computeSmartTuning(hw, packProfile);
     if (m_presetGroup) {
-        if (auto* btn = m_presetGroup->button(static_cast<int>(preset))) {
+        if (auto* btn = m_presetGroup->button(static_cast<int>(tuned.closestPreset))) {
             btn->setChecked(true);
         }
     }
-    const auto values = GameGraphicsAdvisor::presetValues(preset, hw.cpuThreads);
-    applyPresetValues(values);
+    applyPresetValues(tuned.values);
 
-    const QString presetName = GameGraphicsAdvisor::presetDisplayName(preset);
+    const QString presetName = GameGraphicsAdvisor::presetDisplayName(tuned.closestPreset);
     if (m_hardwareSummaryLabel) {
         m_hardwareSummaryLabel->setText(
             tr("Detected PC: %1 -> Recommended profile: %2").arg(GameGraphicsAdvisor::formatHardwareSummary(hw), presetName));
     }
-    m_statusLabel->setText(
-        tr("Auto-tuned to \"%1\" based on your hardware. Click \"Save Changes\" to apply.").arg(presetName));
+    m_statusLabel->setText(tr("Ready: settings tuned for your PC and this modpack. Click \"Save Changes\" to apply."));
 }

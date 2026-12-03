@@ -79,6 +79,50 @@ class GameGraphicsAdvisorTest : public QObject {
         QCOMPARE(ultraVals.smoothLighting, true);
         QCOMPARE(ultraVals.chunkBuilderThreads, 5);
     }
+
+    void smartTuningBalancesCpuGpuAndModpackWeight()
+    {
+        using namespace GameGraphicsAdvisor;
+
+        // Strong CPU + 16 GB RAM on integrated GPU should keep smooth lighting & decent simulation, trimming heavy GPU effects.
+        HardwareProfile strongCpuIgpu;
+        strongCpuIgpu.cpuThreads = 12;
+        strongCpuIgpu.totalRamMiB = 16384;
+        strongCpuIgpu.hasDiscreteGpu = false;
+        strongCpuIgpu.vramMiB = 1024;
+
+        PackProfile lightPack;
+        lightPack.modCount = 25;
+        lightPack.hasSodiumOrEmbeddium = true;
+        lightPack.displayRefreshHz = 60;
+
+        const auto igpuResult = computeSmartTuning(strongCpuIgpu, lightPack);
+        QVERIFY(igpuResult.values.smoothLighting);
+        QVERIFY(igpuResult.values.simulationDistance >= 8);
+        QCOMPARE(igpuResult.values.leavesQuality, QStringLiteral("FAST"));
+        QCOMPARE(igpuResult.values.maxFps, 60);
+
+        // Discrete 8 GB RTX + heavy 280-mod Create pack + active shaders on 144Hz monitor:
+        // preserve Fancy visuals for GPU while curbing CPU simulation distance for Create contraptions.
+        HardwareProfile rtxPc;
+        rtxPc.cpuThreads = 8;
+        rtxPc.totalRamMiB = 16384;
+        rtxPc.hasDiscreteGpu = true;
+        rtxPc.vramMiB = 8192;
+
+        PackProfile heavyShaderPack;
+        heavyShaderPack.modCount = 280;
+        heavyShaderPack.hasSodiumOrEmbeddium = true;
+        heavyShaderPack.hasOptimizationMods = true;
+        heavyShaderPack.hasShadersEnabled = true;
+        heavyShaderPack.displayRefreshHz = 144;
+
+        const auto heavyResult = computeSmartTuning(rtxPc, heavyShaderPack);
+        QVERIFY(heavyResult.values.graphicsMode >= 1);
+        QVERIFY(heavyResult.values.simulationDistance <= 8);
+        QCOMPARE(heavyResult.values.useEntityCulling, true);
+        QVERIFY(heavyResult.values.maxFps >= 144);
+    }
 };
 
 QTEST_GUILESS_MAIN(GameGraphicsAdvisorTest)

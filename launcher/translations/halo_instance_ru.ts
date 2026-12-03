@@ -134,4 +134,35 @@
         <translation>Сколько кадров процессор готовит заранее перед отправкой на видеокарту (1–3 даёт лучшую отзывчивость).</translation>
     </message>
 </context>
+<context>
+    <name>ServerStatusCard</name>
+    <message><source>Switch server or world</source><translation>Выбрать сервер или мир</translation></message>
+    <message><source>Refresh server status</source><translation>Обновить статус сервера</translation></message>
+    <message><source>Click to copy server address</source><translation>Нажмите, чтобы скопировать адрес сервера</translation></message>
+    <message><source>Join Server Now</source><translation>Войти сразу на сервер</translation></message>
+    <message><source>+%1</source><translation>+%1</translation></message>
+    <message><source>%1 ms</source><translation>%1 мс</translation></message>
+    <message><source>Checking server...</source><translation>Проверка сервера...</translation></message>
+    <message><source>Server offline</source><translation>Сервер не в сети</translation></message>
+    <message><source>Online: %1 / %2</source><translation>Онлайн: %1 из %2</translation></message>
+    <message><source>Online: %1</source><translation>Онлайн: %1</translation></message>
+    <message><source>Server online</source><translation>Сервер в сети</translation></message>
+    <message><source>Copied</source><translation>Скопировано</translation></message>
+</context>
+<context>
+    <name>InstanceHeroHeader</name>
+    <message><source>Right-click to choose or reset instance banner</source><translation>ПКМ — выбрать или сбросить баннер сборки</translation></message>
+    <message><source>Choose Banner...</source><translation>Выбрать баннер...</translation></message>
+    <message><source>Reset Banner</source><translation>Сбросить баннер</translation></message>
+    <message><source>Choose Instance Banner</source><translation>Выбор баннера сборки</translation></message>
+    <message><source>Images (*.png *.jpg *.jpeg *.webp)</source><translation>Изображения (*.png *.jpg *.jpeg *.webp)</translation></message>
+</context>
+<context>
+    <name>DiscordRpcClient</name>
+    <message><source>In Halo Launcher</source><translation>В Halo Launcher</translation></message>
+    <message><source>Choosing a modpack</source><translation>Выбирает сборку</translation></message>
+    <message><source>Playing Minecraft</source><translation>Играет в Minecraft</translation></message>
+    <message><source>In Singleplayer / Lobby</source><translation>Одиночная игра / меню</translation></message>
+    <message><source>Server: %1</source><translation>Сервер: %1</translation></message>
+</context>
 </TS>

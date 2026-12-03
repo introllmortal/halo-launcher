@@ -26,6 +26,7 @@
     <message><source>Always rename the folder</source><translation>Всегда переименовывать папку</translation></message>
     <message><source>Never rename the folder</source><translation>Не переименовывать папку</translation></message>
     <message><source>&amp;Replace toolbar with menubar</source><translation>&amp;Заменить панель инструментов строкой меню</translation></message>
+    <message><source>Show game activity in Discord (Rich Presence)</source><translation>Показывать активность в Discord (Rich Presence)</translation></message>
     <message><source>Updater</source><translation>Обновления</translation></message>
     <message><source>Check for updates automatically</source><translation>Автоматически проверять обновления</translation></message>
     <message><source>On Launch</source><translation>При запуске</translation></message>

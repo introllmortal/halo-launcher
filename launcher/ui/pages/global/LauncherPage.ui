@@ -172,6 +172,13 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="QCheckBox" name="discordRpcCheckBox">
+            <property name="text">
+             <string>Show game activity in Discord (Rich Presence)</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

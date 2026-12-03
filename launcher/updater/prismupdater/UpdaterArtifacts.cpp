@@ -63,14 +63,15 @@ QList<GitHubReleaseAsset> validReleaseArtifacts(const GitHubRelease& release, co
 {
     QList<GitHubReleaseAsset> valid;
 
-    qDebug() << "Selecting best asset from" << release.tag_name << "for platform" << target.buildArtifact
+    const QString trimmedArtifact = target.buildArtifact.trimmed();
+    qDebug() << "Selecting best asset from" << release.tag_name << "for platform" << trimmedArtifact
              << "portable:" << target.isPortable;
-    if (target.buildArtifact.isEmpty()) {
+    if (trimmedArtifact.isEmpty()) {
         qWarning() << "Build platform is not set!";
         return valid;
     }
 
-    const auto [platform, platform_qt_ver] = StringUtils::splitFirst(target.buildArtifact.toLower(), QStringLiteral("-qt"));
+    const auto [platform, platform_qt_ver] = StringUtils::splitFirst(trimmedArtifact.toLower(), QStringLiteral("-qt"));
     const bool system_is_arm = target.cpuArchitecture.toLower().contains(QStringLiteral("arm64"));
     static const QRegularExpression s_qtPattern(QStringLiteral("-qt(\\d+)"));
 

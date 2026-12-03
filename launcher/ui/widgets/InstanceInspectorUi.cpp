@@ -33,6 +33,8 @@
 
 #include "Application.h"
 #include "BaseInstance.h"
+#include "ui/widgets/InstanceHeroHeader.h"
+#include "ui/widgets/ServerStatusCard.h"
 #include "ui/widgets/UiAnimations.h"
 
 namespace {
@@ -119,12 +121,13 @@ void InstanceInspector::buildDetailsPage()
     layout->setContentsMargins(14, 14, 14, 14);
     layout->setSpacing(9);
 
-    // Header: icon + title + rename + status badges
+    // Unified Hero Header: artwork banner + icon + title + rename + status badges
     {
+        m_heroHeader = new InstanceHeroHeader(detailsPage);
         auto* headerRow = new QHBoxLayout();
         headerRow->setSpacing(10);
 
-        m_iconButton = new QToolButton(detailsPage);
+        m_iconButton = new QToolButton(m_heroHeader);
         m_iconButton->setObjectName(QStringLiteral("inspectorIconButton"));
         m_iconButton->setFixedSize(56, 56);
         m_iconButton->setIconSize(QSize(42, 42));
@@ -142,12 +145,12 @@ void InstanceInspector::buildDetailsPage()
         auto* titleTop = new QHBoxLayout();
         titleTop->setSpacing(4);
 
-        m_titleLabel = new QLabel(detailsPage);
+        m_titleLabel = new QLabel(m_heroHeader);
         m_titleLabel->setObjectName(QStringLiteral("inspectorTitleLabel"));
         m_titleLabel->setWordWrap(true);
         titleTop->addWidget(m_titleLabel, 1);
 
-        m_pinButton = new QToolButton(detailsPage);
+        m_pinButton = new QToolButton(m_heroHeader);
         m_pinButton->setObjectName(QStringLiteral("inspectorPinButton"));
         m_pinButton->setIcon(QIcon::fromTheme(QStringLiteral("star")));
         m_pinButton->setIconSize(QSize(14, 14));
@@ -163,7 +166,7 @@ void InstanceInspector::buildDetailsPage()
         });
         titleTop->addWidget(m_pinButton, 0, Qt::AlignTop);
 
-        m_renameButton = new QToolButton(detailsPage);
+        m_renameButton = new QToolButton(m_heroHeader);
         m_renameButton->setObjectName(QStringLiteral("inspectorActionButton"));
         m_renameButton->setIcon(QIcon::fromTheme(QStringLiteral("rename")));
         m_renameButton->setIconSize(QSize(14, 14));
@@ -178,11 +181,11 @@ void InstanceInspector::buildDetailsPage()
 
         auto* badgesRow = new QHBoxLayout();
         badgesRow->setSpacing(6);
-        m_runningBadge = new QLabel(detailsPage);
+        m_runningBadge = new QLabel(m_heroHeader);
         m_runningBadge->setObjectName(QStringLiteral("inspectorBadgeRunning"));
-        m_updateBadge = new QLabel(detailsPage);
+        m_updateBadge = new QLabel(m_heroHeader);
         m_updateBadge->setObjectName(QStringLiteral("inspectorBadgeUpdate"));
-        m_crashedBadge = new QLabel(detailsPage);
+        m_crashedBadge = new QLabel(m_heroHeader);
         m_crashedBadge->setObjectName(QStringLiteral("inspectorBadgeError"));
         badgesRow->addWidget(m_runningBadge);
         badgesRow->addWidget(m_updateBadge);
@@ -191,7 +194,8 @@ void InstanceInspector::buildDetailsPage()
         titleCol->addLayout(badgesRow);
 
         headerRow->addLayout(titleCol, 1);
-        layout->addLayout(headerRow);
+        m_heroHeader->setContentLayout(headerRow);
+        layout->addWidget(m_heroHeader);
     }
 
     // Metadata card
@@ -269,6 +273,8 @@ void InstanceInspector::buildDetailsPage()
         layout->addWidget(m_playButton);
     }
 
+    m_quickJoinMenu = new QMenu(this);
+
     m_quickJoinButton = new QToolButton(detailsPage);
     m_quickJoinButton->setObjectName(QStringLiteral("inspectorActionButton"));
     m_quickJoinButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -277,15 +283,17 @@ void InstanceInspector::buildDetailsPage()
     m_quickJoinButton->setCursor(Qt::PointingHandCursor);
     m_quickJoinButton->setFocusPolicy(Qt::NoFocus);
     m_quickJoinButton->setPopupMode(QToolButton::MenuButtonPopup);
-    m_quickJoinMenu = new QMenu(m_quickJoinButton);
     m_quickJoinButton->setMenu(m_quickJoinMenu);
-    connect(m_quickJoinButton, &QToolButton::clicked, this, [this]() {
-        if (m_instance && m_activeQuickJoin.has_value() && !m_instance->isRunning() && APPLICATION_DYN) {
-            APPLICATION->launch(m_instance, LaunchMode::Normal, m_activeQuickJoin->toMinecraftTarget());
-        }
-    });
+    connect(m_quickJoinButton, &QToolButton::clicked, this, &InstanceInspector::triggerQuickJoin);
     m_quickJoinButton->hide();
     layout->addWidget(m_quickJoinButton);
+
+    m_serverCard = new ServerStatusCard(detailsPage);
+    m_serverCard->setSwitcherMenu(m_quickJoinMenu);
+    connect(m_serverCard, &ServerStatusCard::joinRequested, this, &InstanceInspector::triggerQuickJoin);
+    connect(m_serverCard, &ServerStatusCard::refreshRequested, this, [this]() { startQuickJoinPing(true); });
+    m_serverCard->hide();
+    layout->addWidget(m_serverCard);
 
     // One-step Modpack Update & management buttons
     m_updatePackButton =
@@ -370,4 +378,62 @@ QToolButton* InstanceInspector::makeGridButton(const QString& iconName, QAction*
         connect(action, &QAction::changed, btn, sync);
     }
     return btn;
+}
+
+void InstanceInspector::retranslateUi()
+{
+    m_emptyTitleLabel->setText(tr("No instance selected"));
+    m_emptyHintLabel->setText(tr("Select an instance from the grid or create a new one to play."));
+    m_emptyAddButton->setText(tr("Add Instance"));
+
+    m_runningBadge->setText(tr("Running"));
+    m_updateBadge->setText(tr("Update"));
+    m_crashedBadge->setText(tr("Issue"));
+
+    m_iconButton->setToolTip(tr("Change Icon"));
+    m_renameButton->setToolTip(tr("Rename Instance"));
+    if (m_sessionLogButton) {
+        m_sessionLogButton->setText(tr("Open Log"));
+    }
+
+    m_updatePackButton->setText(tr("Update Modpack"));
+    m_updatePackButton->setToolTip(tr("Check and install the latest modpack version"));
+    if (m_rollbackButton) {
+        m_rollbackButton->setText(tr("Rollback Update"));
+    }
+    m_editButton->setText(tr("Edit & Mods"));
+    m_folderButton->setText(tr("Folder"));
+    m_groupButton->setText(tr("Group"));
+    m_copyButton->setText(tr("Copy"));
+    m_exportButton->setText(tr("Export"));
+    m_shortcutButton->setText(tr("Shortcut"));
+    m_shareLogButton->setText(tr("Share Log"));
+    m_shareLogButton->setToolTip(tr("Upload latest log to mclo.gs"));
+    if (m_diffModsButton) {
+        m_diffModsButton->setText(tr("Mod Diff"));
+        m_diffModsButton->setToolTip(tr("Compare mods with a snapshot or another instance"));
+    }
+    if (m_cleanStorageButton) {
+        m_cleanStorageButton->setText(tr("Cleanup"));
+        m_cleanStorageButton->setToolTip(tr("Scan and clean logs, caches, and old snapshots"));
+    }
+    m_deleteButton->setText(tr("Delete Instance"));
+
+    if (m_heroHeader) {
+        m_heroHeader->retranslateUi();
+    }
+    if (m_serverCard) {
+        m_serverCard->retranslateUi();
+    }
+    if (m_instance) {
+        updatePinButtonState();
+        updateMetadata(m_instance, false);
+        if (m_quickJoinButton && m_activeQuickJoin.has_value() && m_activeQuickJoin->kind == QuickJoinHelper::Target::Kind::World) {
+            const auto& active = *m_activeQuickJoin;
+            m_quickJoinButton->setText(tr("Join: %1").arg(active.label));
+            m_quickJoinButton->setToolTip(tr("Quick-join \"%1\" (%2)").arg(active.label, active.targetValue));
+        }
+        updateSessionMetrics();
+    }
+    updatePlayButtonState();
 }

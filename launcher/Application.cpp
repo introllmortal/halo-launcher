@@ -42,6 +42,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "integrations/DiscordRpcClient.h"
 
 #include "DataMigrationTask.h"
 #include "java/JavaInstallList.h"
@@ -693,6 +694,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("EnableUiAnimations", true);
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
         m_settings->registerSetting("CatButtonVisible", true);
+        m_settings->registerSetting("EnableDiscordRichPresence", true);
 
         // Remembered state
         m_settings->registerSetting("LastUsedGroupForNewInstance", QString());
@@ -1093,6 +1095,16 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     m_pineconeNetworkCheck = std::make_unique<PineconeNetworkCheck>(m_network.get());
     connect(m_pineconeNetworkCheck.get(), &PineconeNetworkCheck::shouldReloadNews, this, &Application::shouldReloadNews);
 
+    m_discordRpc = std::make_unique<DiscordRpcClient>(BuildConfig.DISCORD_CLIENT_ID, this);
+    m_discordRpc->setEnabled(m_settings->get("EnableDiscordRichPresence").toBool());
+    if (auto rpcSetting = m_settings->getSetting("EnableDiscordRichPresence")) {
+        connect(rpcSetting.get(), &Setting::SettingChanged, this, [this](const Setting&, QVariant value) {
+            if (m_discordRpc) {
+                m_discordRpc->setEnabled(value.toBool());
+            }
+        });
+    }
+
     // FIXME: what to do with these?
     m_profilers.insert("jprofiler", std::shared_ptr<BaseProfilerFactory>(new JProfilerFactory()));
     m_profilers.insert("jvisualvm", std::shared_ptr<BaseProfilerFactory>(new JVisualVMFactory()));
@@ -1111,6 +1123,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 #endif
 
     connect(this, &Application::aboutToQuit, [this]() {
+        if (m_discordRpc) {
+            m_discordRpc->clearActivity();
+        }
         Net::DnsSrvLookup::cancelAllPending();
         if (m_instances) {
             // save any remaining instance state
@@ -1633,6 +1648,9 @@ bool Application::launch(BaseInstance* instance,
         }
         connect(controller.get(), &LaunchController::finished, this, &Application::controllerFinished);
         addRunningInstance();
+        if (m_discordRpc) {
+            m_discordRpc->setPlayingStatus(instance->name(), targetToJoin ? targetToJoin->address : QString());
+        }
         QMetaObject::invokeMethod(controller.get(), &Task::start, Qt::QueuedConnection);
         return true;
     } else if (instance->isRunning()) {
@@ -1722,6 +1740,9 @@ void Application::controllerFinished()
     }
     extras.controller.reset();
     subRunningInstance();
+    if (m_runningInstances == 0 && m_discordRpc) {
+        m_discordRpc->setIdleStatus();
+    }
 
     // quit when there are no more windows.
     if (shouldExitNow()) {

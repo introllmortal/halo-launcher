@@ -203,6 +203,7 @@ class Config {
 
     QString FLAME_BASE_URL = "https://api.curseforge.com/v1";
     QString FLAME_DOWNLOAD_HOST = "edge.forgecdn.net";
+    QString DISCORD_CLIENT_ID;
 
     QString versionString() const;
     /**

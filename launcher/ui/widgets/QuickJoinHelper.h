@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -34,6 +35,7 @@ struct Target {
     Kind kind = Kind::Server;
     QString label;
     QString targetValue;  // host[:port] for Server, world folderName for World
+    QByteArray iconPng;
 
     MinecraftTarget::Ptr toMinecraftTarget() const;
 };

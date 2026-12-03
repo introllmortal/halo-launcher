@@ -85,7 +85,18 @@ QList<Target> readSavedServers(const BaseInstance* instance)
             if (label.isEmpty()) {
                 label = address;
             }
-            result.append({ Target::Kind::Server, label, address });
+            QByteArray iconPng;
+            if (compound.has_key("icon", nbt::tag_type::String)) {
+                QByteArray rawIcon = QByteArray::fromStdString(compound.at("icon").as<nbt::tag_string>().get()).trimmed();
+                static constexpr QByteArrayView pngPrefix("data:image/png;base64,");
+                if (rawIcon.startsWith(pngPrefix)) {
+                    rawIcon = rawIcon.mid(pngPrefix.size());
+                }
+                if (!rawIcon.isEmpty()) {
+                    iconPng = QByteArray::fromBase64(rawIcon);
+                }
+            }
+            result.append({ Target::Kind::Server, label, address, iconPng });
         }
     } catch (...) {
         return {};
@@ -143,19 +154,19 @@ std::optional<Target> resolveActiveTarget(const BaseInstance* instance, const QL
         if (f.open(QIODevice::ReadOnly)) {
             const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
             if (doc.isObject()) {
-                const QJsonObject obj = doc.object();
-                const QString kindStr = obj.value(QStringLiteral("kind")).toString();
-                const QString val = obj.value(QStringLiteral("value")).toString();
-                const QString lbl = obj.value(QStringLiteral("label")).toString();
+                const QJsonObject pinObject = doc.object();
+                const QString kindStr = pinObject.value(QStringLiteral("kind")).toString();
+                const QString targetValue = pinObject.value(QStringLiteral("value")).toString();
+                const QString lbl = pinObject.value(QStringLiteral("label")).toString();
                 const Target::Kind kind = (kindStr == QStringLiteral("world")) ? Target::Kind::World : Target::Kind::Server;
-                if (!val.isEmpty()) {
+                if (!targetValue.isEmpty()) {
                     for (const auto& t : available) {
-                        if (t.kind == kind && t.targetValue == val) {
+                        if (t.kind == kind && t.targetValue == targetValue) {
                             return t;
                         }
                     }
                     if (kind == Target::Kind::Server) {
-                        return Target{ kind, lbl.isEmpty() ? val : lbl, val };
+                        return Target{ kind, lbl.isEmpty() ? targetValue : lbl, targetValue };
                     }
                 }
             }
@@ -183,13 +194,13 @@ void savePinnedTarget(BaseInstance* instance, const std::optional<Target>& targe
         QFile::remove(cfgPath);
         return;
     }
-    QJsonObject obj;
-    obj.insert(QStringLiteral("kind"), target->kind == Target::Kind::World ? QStringLiteral("world") : QStringLiteral("server"));
-    obj.insert(QStringLiteral("value"), target->targetValue);
-    obj.insert(QStringLiteral("label"), target->label);
+    QJsonObject pinObject;
+    pinObject.insert(QStringLiteral("kind"), target->kind == Target::Kind::World ? QStringLiteral("world") : QStringLiteral("server"));
+    pinObject.insert(QStringLiteral("value"), target->targetValue);
+    pinObject.insert(QStringLiteral("label"), target->label);
     QSaveFile out(cfgPath);
     if (out.open(QIODevice::WriteOnly)) {
-        out.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        out.write(QJsonDocument(pinObject).toJson(QJsonDocument::Compact));
         out.commit();
     }
 }

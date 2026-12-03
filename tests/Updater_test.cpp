@@ -289,6 +289,40 @@ class UpdaterTest : public QObject {
         QCOMPARE(mismatchActualHash, expectedHash);
         QVERIFY(!HaloUpdater::verifyFileSha256(artifactPath, QStringLiteral("short-hex")));
     }
+
+    void handlesTrailingWhitespaceAndPortableChecksumWorkflow()
+    {
+        const GitHubRelease release = makeCanonicalHaloRelease(QStringLiteral("2.2.0"));
+        HaloUpdater::ArtifactTarget target;
+        target.buildArtifact = QStringLiteral("Windows-MSVC-Qt6   ");
+        target.cpuArchitecture = QStringLiteral("x86_64");
+        target.isPortable = true;
+        target.isAppimage = false;
+
+        const auto matches = HaloUpdater::validReleaseArtifacts(release, target);
+        QCOMPARE(matches.size(), 1);
+        QCOMPARE(matches.first().name, QStringLiteral("HaloLauncher-Windows-MSVC-Portable-2.2.0.zip"));
+
+        const auto checksumAsset = HaloUpdater::findChecksumAsset(release, matches.first());
+        QVERIFY(checksumAsset.isValid());
+        QCOMPARE(checksumAsset.name, QStringLiteral("SHA256SUMS.txt"));
+
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString portableZip = tempDir.filePath(matches.first().name);
+        const QByteArray archiveBytes = QByteArrayLiteral("PK\x03\x04HaloPortablePayload");
+        {
+            QFile outFile(portableZip);
+            QVERIFY(outFile.open(QIODevice::WriteOnly));
+            QCOMPARE(outFile.write(archiveBytes), archiveBytes.size());
+        }
+        const QString expectedHex =
+            QString::fromLatin1(QCryptographicHash::hash(archiveBytes, QCryptographicHash::Sha256).toHex()).toLower();
+        const QByteArray sumsContent = QStringLiteral("%1  %2\n").arg(expectedHex, matches.first().name).toUtf8();
+        const QString parsedHex = HaloUpdater::parseExpectedSha256(sumsContent, matches.first().name);
+        QCOMPARE(parsedHex, expectedHex);
+        QVERIFY(HaloUpdater::verifyFileSha256(portableZip, parsedHex));
+    }
 };
 
 QTEST_GUILESS_MAIN(UpdaterTest)

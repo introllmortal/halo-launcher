@@ -169,6 +169,8 @@ set(NET_SOURCES
 
     PineconeNetworkCheck.cpp
     PineconeNetworkCheck.h
+    integrations/DiscordRpcClient.cpp
+    integrations/DiscordRpcClient.h
     net/flame/FetchFlameAPIKey.cpp
     net/flame/FetchFlameAPIKey.h
 )
@@ -987,6 +989,8 @@ SET(LAUNCHER_SOURCES
     ui/pages/instance/ManagedPackPage.h
     ui/pages/instance/ManagedPackUpdater.cpp
     ui/pages/instance/ManagedPackUpdater.h
+    ui/pages/instance/ManagedPackUpdateChecker.cpp
+    ui/pages/instance/ManagedPackUpdateChecker.h
     ui/pages/instance/PackSnapshot.cpp
     ui/pages/instance/PackSnapshotDiff.cpp
     ui/pages/instance/PackSnapshot.h
@@ -1266,8 +1270,12 @@ SET(LAUNCHER_SOURCES
     ui/widgets/InstanceInspector.h
     ui/widgets/InstanceInspector.cpp
     ui/widgets/InstanceInspectorUi.cpp
+    ui/widgets/InstanceHeroHeader.h
+    ui/widgets/InstanceHeroHeader.cpp
     ui/widgets/QuickJoinHelper.h
     ui/widgets/QuickJoinHelper.cpp
+    ui/widgets/ServerStatusCard.h
+    ui/widgets/ServerStatusCard.cpp
     ui/widgets/HelpBadge.h
     ui/widgets/HelpBadge.cpp
     ui/widgets/SettingsHelpBadges.h

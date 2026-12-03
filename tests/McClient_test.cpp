@@ -18,6 +18,7 @@
 
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -32,6 +33,7 @@
 #include "ApplicationMessage.h"
 #include "Exception.h"
 #include "ui/pages/instance/McClient.h"
+#include "ui/pages/instance/ServerPingTask.h"
 
 namespace {
 
@@ -322,6 +324,49 @@ class McClientTest : public QObject {
             }
             QVERIFY(threw);
         }
+    }
+
+    void parsesRichServerPingStatusJson()
+    {
+        const QByteArray sampleIconBytes("PNG_DUMMY_ICON_BYTES");
+        QJsonObject payload;
+        QJsonObject playersObject;
+        playersObject.insert(QStringLiteral("online"), 12);
+        playersObject.insert(QStringLiteral("max"), 40);
+        playersObject.insert(QStringLiteral("sample"), QJsonArray{
+            QJsonObject{ { QStringLiteral("name"), QStringLiteral("Alex") }, { QStringLiteral("id"), QStringLiteral("1") } },
+            QJsonObject{ { QStringLiteral("name"), QStringLiteral("  ") } },
+            QJsonObject{ { QStringLiteral("name"), QStringLiteral("Steve") }, { QStringLiteral("id"), QStringLiteral("2") } },
+        });
+        payload.insert(QStringLiteral("players"), playersObject);
+
+        QJsonObject descriptionObject;
+        descriptionObject.insert(QStringLiteral("text"), QStringLiteral("\u00A76Create:\u00A7r "));
+        descriptionObject.insert(QStringLiteral("extra"), QJsonArray{
+            QStringLiteral("\u00A7bClockwork\n"),
+            QJsonObject{ { QStringLiteral("text"), QStringLiteral("  Empire   1.20.1") } },
+        });
+        payload.insert(QStringLiteral("description"), descriptionObject);
+        payload.insert(QStringLiteral("favicon"),
+                       QStringLiteral("data:image/png;base64,") + QString::fromLatin1(sampleIconBytes.toBase64()));
+
+        const auto parsed = ServerPingTask::parseStatusJson(payload, 24);
+        QVERIFY(parsed.online);
+        QCOMPARE(parsed.onlinePlayers, 12);
+        QCOMPARE(parsed.maxPlayers, 40);
+        QCOMPARE(parsed.latencyMs, 24);
+        QCOMPARE(parsed.motd, QStringLiteral("Create: Clockwork Empire 1.20.1"));
+        QCOMPARE(parsed.samplePlayers, QStringList({ QStringLiteral("Alex"), QStringLiteral("Steve") }));
+        QCOMPARE(parsed.faviconPng, sampleIconBytes);
+
+        const auto minimal = ServerPingTask::parseStatusJson(QJsonObject{}, 15);
+        QVERIFY(minimal.online);
+        QCOMPARE(minimal.onlinePlayers, -1);
+        QCOMPARE(minimal.maxPlayers, -1);
+        QCOMPARE(minimal.latencyMs, 15);
+        QVERIFY(minimal.motd.isEmpty());
+        QVERIFY(minimal.samplePlayers.isEmpty());
+        QVERIFY(minimal.faviconPng.isEmpty());
     }
 };
 

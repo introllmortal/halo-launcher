@@ -43,6 +43,8 @@
 #include "ui/pages/instance/ManagedPackUpdater.h"
 #include "ui/pages/instance/PackSnapshot.h"
 #include "ui/pages/instance/ServerPingTask.h"
+#include "ui/widgets/InstanceHeroHeader.h"
+#include "ui/widgets/ServerStatusCard.h"
 #include "ui/widgets/UiAnimations.h"
 #include "ui/widgets/UiMotionEffects.h"
 
@@ -107,8 +109,14 @@ void InstanceInspector::setInstance(BaseInstance* instance, const QIcon& icon)
         m_pingInstanceId.clear();
         m_pingAddressKey.clear();
         m_lastPingMs = 0;
-        m_lastPingPlayers.reset();
+        m_lastPingInfo.reset();
         m_quickJoinPingTask = nullptr;
+        if (m_heroHeader) {
+            m_heroHeader->setInstance(nullptr, QIcon());
+        }
+        if (m_serverCard) {
+            m_serverCard->hide();
+        }
         if (m_sessionTimer) {
             m_sessionTimer->stop();
         }
@@ -125,6 +133,9 @@ void InstanceInspector::setInstance(BaseInstance* instance, const QIcon& icon)
     m_stack->setCurrentIndex(1);
     m_iconButton->setIcon(icon);
     m_titleLabel->setText(instance->name());
+    if (m_heroHeader) {
+        m_heroHeader->setInstance(instance, icon);
+    }
 
     m_runningBadge->setVisible(instance->isRunning());
     m_updateBadge->setVisible(instance->hasUpdateAvailable());
@@ -243,60 +254,11 @@ void InstanceInspector::updatePlayButtonState()
     }
 }
 
-void InstanceInspector::retranslateUi()
+void InstanceInspector::triggerQuickJoin()
 {
-    m_emptyTitleLabel->setText(tr("No instance selected"));
-    m_emptyHintLabel->setText(tr("Select an instance from the grid or create a new one to play."));
-    m_emptyAddButton->setText(tr("Add Instance"));
-
-    m_runningBadge->setText(tr("Running"));
-    m_updateBadge->setText(tr("Update"));
-    m_crashedBadge->setText(tr("Issue"));
-
-    m_iconButton->setToolTip(tr("Change Icon"));
-    m_renameButton->setToolTip(tr("Rename Instance"));
-    if (m_sessionLogButton) {
-        m_sessionLogButton->setText(tr("Open Log"));
+    if (m_instance && m_activeQuickJoin.has_value() && !m_instance->isRunning() && APPLICATION_DYN) {
+        APPLICATION->launch(m_instance, LaunchMode::Normal, m_activeQuickJoin->toMinecraftTarget());
     }
-
-    m_updatePackButton->setText(tr("Update Modpack"));
-    m_updatePackButton->setToolTip(tr("Check and install the latest modpack version"));
-    if (m_rollbackButton) {
-        m_rollbackButton->setText(tr("Rollback Update"));
-    }
-    m_editButton->setText(tr("Edit & Mods"));
-    m_folderButton->setText(tr("Folder"));
-    m_groupButton->setText(tr("Group"));
-    m_copyButton->setText(tr("Copy"));
-    m_exportButton->setText(tr("Export"));
-    m_shortcutButton->setText(tr("Shortcut"));
-    m_shareLogButton->setText(tr("Share Log"));
-    m_shareLogButton->setToolTip(tr("Upload latest log to mclo.gs"));
-    if (m_diffModsButton) {
-        m_diffModsButton->setText(tr("Mod Diff"));
-        m_diffModsButton->setToolTip(tr("Compare mods with a snapshot or another instance"));
-    }
-    if (m_cleanStorageButton) {
-        m_cleanStorageButton->setText(tr("Cleanup"));
-        m_cleanStorageButton->setToolTip(tr("Scan and clean logs, caches, and old snapshots"));
-    }
-    m_deleteButton->setText(tr("Delete Instance"));
-
-    if (m_instance) {
-        updatePinButtonState();
-        updateMetadata(m_instance, false);
-        if (m_quickJoinButton && m_activeQuickJoin.has_value()) {
-            const auto& active = *m_activeQuickJoin;
-            if (active.kind == QuickJoinHelper::Target::Kind::Server && m_lastPingPlayers.has_value() && *m_lastPingPlayers >= 0) {
-                m_quickJoinButton->setText(tr("Join: %1 (%2 online)").arg(active.label).arg(*m_lastPingPlayers));
-            } else {
-                m_quickJoinButton->setText(tr("Join: %1").arg(active.label));
-            }
-            m_quickJoinButton->setToolTip(tr("Quick-join \"%1\" (%2)").arg(active.label, active.targetValue));
-        }
-        updateSessionMetrics();
-    }
-    updatePlayButtonState();
 }
 
 void InstanceInspector::updateQuickJoinState(bool animateVisibility)
@@ -311,9 +273,13 @@ void InstanceInspector::updateQuickJoinState(bool animateVisibility)
         m_pingInstanceId.clear();
         m_pingAddressKey.clear();
         m_lastPingMs = 0;
-        m_lastPingPlayers.reset();
+        m_lastPingInfo.reset();
         m_quickJoinPingTask = nullptr;
-        UiAnimations::animateVisibleHeight(m_quickJoinButton, false, animateVisibility ? 140 : 0);
+        const int animDuration = animateVisibility ? 140 : 0;
+        UiAnimations::animateVisibleHeight(m_quickJoinButton, false, animDuration);
+        if (m_serverCard) {
+            UiAnimations::animateVisibleHeight(m_serverCard, false, animDuration);
+        }
         return;
     }
 
@@ -322,20 +288,9 @@ void InstanceInspector::updateQuickJoinState(bool animateVisibility)
     const bool sameTarget = (m_pingInstanceId == instId && m_pingAddressKey == active.targetValue);
     if (!sameTarget) {
         m_lastPingMs = 0;
-        m_lastPingPlayers.reset();
+        m_lastPingInfo.reset();
         m_quickJoinPingTask = nullptr;
     }
-
-    m_quickJoinButton->setIcon(
-        QIcon::fromTheme(active.kind == QuickJoinHelper::Target::Kind::World ? QStringLiteral("worlds") : QStringLiteral("server")));
-    if (active.kind == QuickJoinHelper::Target::Kind::Server && sameTarget && m_lastPingPlayers.has_value() && *m_lastPingPlayers >= 0) {
-        m_quickJoinButton->setText(tr("Join: %1 (%2 online)").arg(active.label).arg(*m_lastPingPlayers));
-    } else {
-        m_quickJoinButton->setText(tr("Join: %1").arg(active.label));
-    }
-    m_quickJoinButton->setToolTip(tr("Quick-join \"%1\" (%2)").arg(active.label, active.targetValue));
-    m_quickJoinButton->setEnabled(!m_instance->isRunning() && m_instance->canLaunch());
-    UiAnimations::animateVisibleHeight(m_quickJoinButton, true, animateVisibility ? 140 : 0);
 
     if (m_quickJoinMenu) {
         m_quickJoinMenu->clear();
@@ -363,38 +318,91 @@ void InstanceInspector::updateQuickJoinState(bool animateVisibility)
         });
     }
 
-    if (active.kind == QuickJoinHelper::Target::Kind::Server && !m_instance->isRunning()) {
-        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-        constexpr qint64 kPingCacheMs = 30000;
-        if (sameTarget && (m_quickJoinPingTask != nullptr || (m_lastPingMs > 0 && (nowMs - m_lastPingMs) < kPingCacheMs))) {
-            return;
-        }
-        const auto parsed = MinecraftTarget::parse(active.targetValue, false);
-        m_pingInstanceId = instId;
-        m_pingAddressKey = active.targetValue;
-        m_lastPingMs = nowMs;
-        auto* ping = new ServerPingTask(parsed.address, parsed.port);
-        ping->setParent(this);
-        connect(ping, &Task::finished, ping, &QObject::deleteLater);
-        m_quickJoinPingTask = ping;
-        const QString pingKey = m_pingAddressKey;
-        const QString label = active.label;
-        connect(ping, &Task::finished, this, [this, ping, instId, pingKey, label]() {
-            if (m_pingInstanceId == instId && m_pingAddressKey == pingKey) {
-                m_lastPingPlayers = ping->m_outputOnlinePlayers;
-                m_lastPingMs = QDateTime::currentMSecsSinceEpoch();
-                if (m_quickJoinButton && ping->m_outputOnlinePlayers >= 0) {
-                    m_quickJoinButton->setText(tr("Join: %1 (%2 online)").arg(label).arg(ping->m_outputOnlinePlayers));
-                }
+    const bool canJoin = !m_instance->isRunning() && m_instance->canLaunch();
+    if (active.kind == QuickJoinHelper::Target::Kind::Server && m_serverCard) {
+        UiAnimations::animateVisibleHeight(m_quickJoinButton, false, 0);
+        m_serverCard->setTarget(active, allTargets.size() > 1);
+        m_serverCard->setJoinEnabled(canJoin);
+        if (sameTarget && m_lastPingInfo.has_value()) {
+            if (m_lastPingInfo->online) {
+                m_serverCard->setPingResult(*m_lastPingInfo);
+            } else {
+                m_serverCard->setOffline();
             }
-        });
-        ping->start();
+        } else {
+            m_serverCard->setChecking();
+        }
+        UiAnimations::animateVisibleHeight(m_serverCard, true, animateVisibility ? 140 : 0);
+        startQuickJoinPing(false);
     } else {
+        if (m_serverCard) {
+            UiAnimations::animateVisibleHeight(m_serverCard, false, 0);
+        }
+        m_quickJoinButton->setIcon(QIcon::fromTheme(QStringLiteral("worlds")));
+        m_quickJoinButton->setText(tr("Join: %1").arg(active.label));
+        m_quickJoinButton->setToolTip(tr("Quick-join \"%1\" (%2)").arg(active.label, active.targetValue));
+        m_quickJoinButton->setEnabled(canJoin);
+        UiAnimations::animateVisibleHeight(m_quickJoinButton, true, animateVisibility ? 140 : 0);
+
         m_pingInstanceId.clear();
         m_pingAddressKey.clear();
         m_lastPingMs = 0;
-        m_lastPingPlayers.reset();
+        m_lastPingInfo.reset();
+        m_quickJoinPingTask = nullptr;
     }
+}
+
+void InstanceInspector::startQuickJoinPing(bool forceRefresh)
+{
+    if (!m_instance || !m_activeQuickJoin.has_value() || m_activeQuickJoin->kind != QuickJoinHelper::Target::Kind::Server ||
+        m_instance->isRunning()) {
+        return;
+    }
+
+    const QuickJoinHelper::Target active = *m_activeQuickJoin;
+    const QString instId = m_instance->id();
+    const bool sameTarget = (m_pingInstanceId == instId && m_pingAddressKey == active.targetValue);
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    constexpr qint64 kPingCacheMs = 30000;
+
+    if (!forceRefresh && sameTarget && (m_quickJoinPingTask != nullptr || (m_lastPingMs > 0 && (nowMs - m_lastPingMs) < kPingCacheMs))) {
+        return;
+    }
+
+    if (forceRefresh && m_serverCard) {
+        m_serverCard->setChecking();
+    }
+
+    const auto parsed = MinecraftTarget::parse(active.targetValue, false);
+    m_pingInstanceId = instId;
+    m_pingAddressKey = active.targetValue;
+    m_lastPingMs = nowMs;
+
+    auto* ping = new ServerPingTask(parsed.address, parsed.port);
+    ping->setParent(this);
+    connect(ping, &Task::finished, ping, &QObject::deleteLater);
+    m_quickJoinPingTask = ping;
+    const QString pingKey = m_pingAddressKey;
+    connect(ping, &Task::finished, this, [this, ping, instId, pingKey]() {
+        if (m_pingInstanceId != instId || m_pingAddressKey != pingKey) {
+            return;
+        }
+        m_lastPingMs = QDateTime::currentMSecsSinceEpoch();
+        if (ping->wasSuccessful()) {
+            m_lastPingInfo = ping->m_result;
+            if (m_serverCard) {
+                m_serverCard->setPingResult(ping->m_result);
+            }
+        } else {
+            ServerPingTask::ServerPingInfo offlineInfo;
+            offlineInfo.online = false;
+            m_lastPingInfo = offlineInfo;
+            if (m_serverCard) {
+                m_serverCard->setOffline();
+            }
+        }
+    });
+    ping->start();
 }
 
 void InstanceInspector::updatePinButtonState()
