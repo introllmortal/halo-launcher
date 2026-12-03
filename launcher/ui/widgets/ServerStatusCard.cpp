@@ -113,7 +113,7 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
         "}"
         "#serverCardTitle { color: #F1F5F9; font-weight: 600; font-size: 12px; }"
         "#serverCardMotd { color: #94A3B8; font-size: 11px; }"
-        "#serverCardPingBadge { color: #E2E8F0; background-color: #1E293B; border-radius: 6px; padding: 2px 6px; font-size: 10px; font-weight: 600; }"
+        "#serverCardPingBadge { color: #E2E8F0; background-color: #1E293B; border-radius: 6px; padding: 2px 4px; font-size: 10px; font-weight: 600; }"
         "#serverCardPlayersLabel { color: #CBD5E1; font-size: 11px; font-weight: 600; }"
         "#serverCardIpButton { color: #7DD3FC; background: transparent; border: none; padding: 0px; font-size: 11px; text-align: right; }"
         "#serverCardIpButton:hover { color: #BAE6FD; text-decoration: underline; }"
@@ -141,7 +141,7 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     infoCol->setSpacing(2);
 
     auto* titleRow = new QHBoxLayout();
-    titleRow->setSpacing(5);
+    titleRow->setSpacing(4);
 
     m_statusDot = new QLabel(this);
     m_statusDot->setFixedSize(8, 8);
