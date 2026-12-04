@@ -1,13 +1,13 @@
 <div align="center">
-  <img src="program_info/io.github.introllmortal.HaloLauncher_256.png" alt="Halo Launcher" width="132" />
+  <img src="program_info/io.github.introllmortal.HaloLauncher_256.png" alt="Halo Launcher" width="128" />
   <h1>Halo Launcher</h1>
   <p>
-    <strong>A standalone, bloat-free Minecraft launcher built with Qt 6 and C++20.</strong><br />
-    Modern 3-column dark workspace, software 3D skin preview, smart crash diagnostics, and atomic delta-sync modpack updates.
+    <strong>Native C++20 / Qt 6 Minecraft launcher built for speed, clarity, and modded communities.</strong><br />
+    3-column dark workspace, live server Ping/Pong card, smart crash fixes, and GitHub delta-sync modpacks.
   </p>
 
   <p>
-    <a href="https://github.com/introllmortal/halo-launcher/releases">
+    <a href="https://github.com/introllmortal/halo-launcher/releases/latest">
       <img src="https://img.shields.io/github/v/release/introllmortal/halo-launcher?style=flat-square&color=16a34a&label=Release" alt="Latest Release" />
     </a>
     <a href="https://github.com/introllmortal/halo-launcher/actions/workflows/build.yml">
@@ -21,65 +21,134 @@
   </p>
 
   <p>
-    <a href="#overview">Overview</a> •
-    <a href="#key-capabilities">Capabilities</a> •
-    <a href="#delta-sync-modpack-updates">Delta Sync</a> •
-    <a href="#building-from-source">Build from Source</a> •
-    <a href="https://github.com/introllmortal/halo-launcher/releases">Downloads</a>
+    <a href="#features">Features</a> &bull;
+    <a href="#installation">Installation</a> &bull;
+    <a href="#github-modpacks">GitHub Modpacks</a> &bull;
+    <a href="#building-from-source">Build from Source</a> &bull;
+    <a href="https://github.com/introllmortal/halo-launcher/releases/latest">Downloads</a>
   </p>
 </div>
 
 ---
 
-## Overview
+## Features
 
-**Halo Launcher** is an independent open-source Minecraft launcher and instance manager developed by [@introllmortal](https://github.com/introllmortal).
-
-Designed as a fast, distraction-free desktop application in native **C++20 / Qt 6**, it removes third-party server promotions, donation popups, and legacy toolbar bloat in favor of a clean 3-column dark workspace built for both solo players and modded communities.
-
----
-
-## Key Capabilities
-
-| Area | What Halo Launcher Provides |
+| Area | Capabilities |
 | :--- | :--- |
-| **Modern Dark Workspace** | Custom 3-column layout powered by `HaloTheme`: streamlined `LauncherSidebar` navigation, searchable instance grid (`InstanceView`), collapsible seasonal mascot, and right-hand `InstanceInspector` with one-click Play/Stop, Settings, Export, Shortcuts, and Log Sharing. |
-| **Smart Crash Assistant** | Native crash diagnostics (`CrashAnalyzer`) classifying Out-of-Memory errors, Java version mismatches, duplicate mods, missing dependencies, corrupted configs, NeoForge/Fabric/Quilt mixin conflicts, and GPU driver crashes — paired with one-click fixes (RAM tuning, Java switch, mod/config/shader reset, dedicated GPU hint) and one-click [`mclo.gs`](https://mclo.gs) log upload. |
-| **Atomic Delta Sync** | Content-addressable modpack updater (`DeltaSyncTask`) with SHA-1 file verification, staged downloads, pre-update backup snapshots, and a rollback journal that preserves `saves/`, `screenshots/`, and `options.txt`. |
-| **CPU 3D Skin & Cape Viewer** | Custom software 3D rasterizer (`SkinOpenGLWindow` / `BoxGeometry`) with interactive drag orbit, zoom, classic/slim arms, capes, and elytra — engineered to work reliably without OpenGL/ANGLE context failures. |
-| **Flexible Accounts** | Native support for **Microsoft (MSA OAuth2)**, **Ely.by (OAuth2 with PKCE + automatic skin/cape patching)**, and **Offline** profiles. |
-| **Mod & Loader Ecosystem** | Full support for **NeoForge**, **Forge**, **Fabric**, and **Quilt** alongside direct browsing/updating from **Modrinth** and **CurseForge**, automated Java downloads, and complete **English / Russian** UI localization. |
+| **Workspace & Customization** | 3-column dark UI (`HaloTheme`), per-instance custom hero banners (`InstanceHeroHeader`), collapsible mascot, and full **English / Russian** localization. |
+| **Live Server Card & Quick Join** | Displays server icon, MOTD, live player count & sample names, one-click IP copy, true Minecraft `Ping/Pong` (`0x01`) latency, and direct **Join Server Now** launch. |
+| **GitHub Modpacks & Delta Sync** | Silent background update checks, SHA-1 delta updates, and pre-update snapshots with rollback while preserving `saves/`, `screenshots/`, `options.txt`, and `servers.dat`. |
+| **Diagnostics & Auto-Tune** | Crash analyzer with one-click fixes + `mclo.gs` upload, **Mod Bisect** crash finder, and hardware/modpack-aware **Auto-Tune to PC** graphics presetting. |
+| **Accounts, Skins & Ecosystem** | **Microsoft (MSA)**, **Ely.by (OAuth2 PKCE + skin/cape sync)**, and Offline profiles; CPU 3D skin/cape preview; **NeoForge / Forge / Fabric / Quilt**; **Modrinth / CurseForge**; optional **Discord Rich Presence**. |
 
 ---
 
-## Delta Sync Modpack Updates
+## Installation
 
-Halo Launcher supports GitHub Releases and custom JSON update manifests directly in each instance's **Managed Pack** tab. Instead of re-downloading multi-gigabyte archives on every patch, `DeltaSyncTask` verifies local file hashes and downloads only modified or new files while safely backing up replaced content.
+Download the latest Windows 64-bit build from [**GitHub Releases**](https://github.com/introllmortal/halo-launcher/releases/latest):
 
-<details>
-<summary><strong>Example <code>updates.json</code> manifest schema</strong></summary>
+- **Installer (`HaloLauncher-Windows-MSVC-Setup-*.exe`)** — Standard Windows setup with Start Menu shortcuts and built-in auto-updates.
+- **Portable (`HaloLauncher-Windows-MSVC-Portable-*.zip`)** — Extract anywhere and run `halolauncher.exe`; stores instances and configs locally beside the executable.
+- **Checksums (`SHA256SUMS.txt`)** — Verify download integrity before running.
+
+---
+
+## GitHub Modpacks
+
+Halo Launcher treats any GitHub repository (or JSON manifest) as a native managed modpack provider (`ManagedPackType=github`), supporting in-place updates, changelog previews, and automatic rollback snapshots.
+
+### 1. Pack Archive Structure
+
+Package the instance root directly inside your release `.zip`:
+
+```text
+modpack-1.0.0.zip
+├── instance.cfg
+├── mmc-pack.json
+├── icon.png                # Optional pack icon
+└── .minecraft/
+    ├── mods/
+    ├── config/
+    ├── kubejs/             # Optional
+    ├── resourcepacks/      # Optional
+    └── shaderpacks/        # Optional
+```
+
+> Exclude user-specific runtime data (`saves/`, `screenshots/`, `logs/`, `crash-reports/`, `options.txt`, `optionsshaders.txt`, `servers.dat`) from the archive. Halo Launcher preserves these automatically during in-place updates.
+
+### 2. `instance.cfg` Configuration
+
+Add these keys under `[General]` in `instance.cfg`:
+
+```ini
+[General]
+ConfigVersion=1.3
+InstanceType=OneSix
+name=My Modpack
+ManagedPack=true
+ManagedPackType=github
+ManagedPackID=my-modpack
+ManagedPackName="My Modpack"
+ManagedPackVersionID=1.0.0
+ManagedPackVersionName="1.0.0"
+ManagedPackURL=https://raw.githubusercontent.com/<owner>/<repo>/main/updates.json
+```
+
+### 3. Hosting Updates
+
+Choose either an `updates.json` manifest or direct GitHub Releases API polling:
+
+**Option A — `updates.json` Manifest (Recommended)**
+
+Point `ManagedPackURL` to `https://raw.githubusercontent.com/<owner>/<repo>/main/updates.json`. Place the **latest version first**; omit `delta_manifest_url` if shipping standard archives:
 
 ```json
 {
-  "name": "Modpack Name",
-  "id": "modpack-id",
+  "name": "My Modpack",
+  "id": "my-modpack",
   "versions": [
     {
-      "version": "1.0.0",
-      "name": "1.0.0",
-      "tag_name": "v1.0.0",
-      "released": "2026-10-18T12:00:00Z",
-      "changelog": "## Version 1.0.0\n\n- Initial release.\n- Performance tuning and mod updates.",
-      "url": "https://github.com/owner/modpack/releases/download/v1.0.0/modpack-1.0.0.zip",
-      "delta_manifest_url": "https://github.com/owner/modpack/releases/download/v1.0.0/delta_manifest.json"
+      "version": "1.1.0",
+      "name": "1.1.0",
+      "tag_name": "v1.1.0",
+      "released": "2026-12-01T12:00:00Z",
+      "changelog": "## 1.1.0\n\n- Updated mods and server configs.",
+      "url": "https://github.com/<owner>/<repo>/releases/download/v1.1.0/my-modpack-1.1.0.zip",
+      "delta_manifest_url": "https://github.com/<owner>/<repo>/releases/download/v1.1.0/delta_manifest.json"
     }
   ]
 }
 ```
 
-Maintainers distributing custom modpacks can automate packaging, delta manifest generation, and GitHub Release publishing with [`scripts/publish_modpack.ps1`](scripts/publish_modpack.ps1).
+**Option B — Direct GitHub Releases API (Zero Manifest)**
 
-</details>
+Set `ManagedPackURL` directly to:
+
+```text
+https://api.github.com/repos/<owner>/<repo>/releases
+```
+
+Halo Launcher automatically reads each release's `tag_name`, `body` (changelog), and first `.mrpack` or `.zip` asset.
+
+### 4. One-Command Publishing
+
+Use [`scripts/publish_modpack.ps1`](scripts/publish_modpack.ps1) to clean-stage your instance, strip user files, generate `manifest_mods.json`, upload the `.zip` release asset, and update `updates.json`:
+
+```powershell
+.\scripts\publish_modpack.ps1 `
+  -Version "1.1.0" `
+  -Repo "<owner>/<repo>" `
+  -PackId "my-modpack" `
+  -PackName "My Modpack" `
+  -InstancePath "$env:APPDATA\HaloLauncher\instances\MyModpack" `
+  -Changelog "Updated mods and configs"
+```
+
+### 5. Player Workflow in Halo Launcher
+
+1. Open **Add Instance &rarr; Import**, select the release `.zip` (or paste its URL), and click **OK**.
+2. Halo Launcher checks `ManagedPackURL` silently on startup and highlights available updates on the instance card.
+3. Click **Update Modpack** in the right inspector (or open **Instance Settings &rarr; Managed Pack**) to update in-place, or **Restore Snapshot** to roll back anytime.
 
 ---
 
@@ -87,44 +156,41 @@ Maintainers distributing custom modpacks can automate packaging, delta manifest 
 
 ### Prerequisites
 
-- **C++20 compiler**: MSVC (Visual Studio 2022/2026, amd64), Clang, or GCC
-- **CMake 3.25+** (`3.28+` when using `CMakePresets.json`) & **Ninja**
+- **C++20 compiler:** MSVC (Visual Studio 2022/2026, x64), Clang, or GCC
+- **CMake 3.25+** (`3.28+` for presets) &amp; **Ninja**
 - **Extra CMake Modules (ECM)**
-- **Qt 6.8+** (`Core`, `Widgets`, `Concurrent`, `Network`, `NetworkAuth`, `Xml`, `Test`, plus `qtimageformats` / `Svg`)
-- **JDK 17** (required to compile `libraries/launcher` and `libraries/javacheck`)
-- **vcpkg** on Windows MSVC (managed via `vcpkg.json` for `cmark`, `libarchive`, `libqrencode`, `tomlplusplus`, `zlib`)
+- **Qt 6.8+** (`Core`, `Widgets`, `Concurrent`, `Network`, `NetworkAuth`, `Xml`, `Test`, `Svg`, `qtimageformats`)
+- **JDK 17** (for `libraries/launcher` and `libraries/javacheck`)
+- **vcpkg** on Windows MSVC (installs `cmark`, `libarchive`, `libqrencode`, `tomlplusplus`, `zlib` from `vcpkg.json`)
 
-### Clone & Build
+### Build &amp; Package
 
 ```bash
 git clone --recursive https://github.com/introllmortal/halo-launcher.git
 cd halo-launcher
 ```
 
-#### Windows (MSVC + vcpkg)
-
 ```powershell
-# Using CMake Presets (requires VCPKG_ROOT and Qt 6 on PATH / CMAKE_PREFIX_PATH)
+# Windows (MSVC + vcpkg)
 cmake --preset windows_msvc
-cmake --build --preset windows_msvc --config Release --parallel
-cmake --install build --config Release
+cmake --build --preset windows_msvc --config Release --parallel 4
+
+# Optional: full release package (Portable ZIP + NSIS Installer + SHA256SUMS.txt)
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_release.ps1
 ```
 
-#### Linux
-
 ```bash
+# Linux
 cmake --preset linux
 cmake --build --preset linux --config Release --parallel
 ```
 
-#### Running Tests
-
-On Windows, ensure Qt 6 and vcpkg runtime DLLs are on `PATH` before invoking `ctest` (otherwise test binaries fail with `STATUS_DLL_NOT_FOUND` / `0xc0000135`):
+### Running Tests
 
 ```powershell
-# Windows (PowerShell)
-$env:PATH = "C:\Qt\<version>\msvc2022_64\bin;$PWD\build\vcpkg_installed\x64-windows\bin;$env:PATH"
-ctest --test-dir build --build-config Release --output-on-failure
+# Windows (PowerShell): put Qt 6 and vcpkg DLLs on PATH before running ctest
+$env:PATH = "C:\Qt\6.10.2\msvc2022_64\bin;$PWD\build\vcpkg_installed\x64-windows\bin;$env:PATH"
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 ```bash
@@ -132,26 +198,26 @@ ctest --test-dir build --build-config Release --output-on-failure
 ctest --test-dir build --output-on-failure
 ```
 
-Automated release builds for Windows and Linux are configured in [`.github/workflows/build.yml`](.github/workflows/build.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml).
+Release packaging workflows live in [`.github/workflows/build.yml`](.github/workflows/build.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 ---
 
-## Repository Structure
+## Repository Layout
 
 ```text
-├── buildconfig/    # Compile-time branding, version, and API metadata templates
-├── cmake/          # Find modules and build helpers
-├── launcher/       # Core C++/Qt 6 application (UI, diagnostics, delta sync, Minecraft/auth logic)
-├── libraries/      # Java launch wrappers and vendored C/C++ dependencies
-├── program_info/   # Application icons, manifests, NSIS installer script, desktop/metainfo files
-├── scripts/        # Maintenance & modpack publishing scripts
-└── tests/          # Unit tests (CTest / QTest, including CrashAnalyzer, DeltaSync, SkinRasterizer)
+├── buildconfig/    # Compile-time branding, version, and API templates
+├── cmake/          # CMake find modules and helpers
+├── launcher/       # Core C++20 / Qt 6 application (UI, diagnostics, delta sync, auth)
+├── libraries/      # Java launch wrappers and vendored libraries
+├── program_info/   # Icons, manifests, NSIS script, desktop/metainfo files
+├── scripts/        # Release build & GitHub modpack publishing scripts
+└── tests/          # QTest / CTest unit and UI layout test suites
 ```
 
 ---
 
-## License & Acknowledgments
+## License &amp; Credits
 
-- **License:** Distributed under the **GNU General Public License v3.0 ([GPL-3.0-only](LICENSE))**. See [COPYING.md](COPYING.md) for third-party notices.
-- **Maintainer:** [introllmortal](https://github.com/introllmortal)
-- **Upstream Heritage:** Halo Launcher is an independent derivative project built upon the open-source foundation of [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), [PineconeMC](https://github.com/ElyPrismLauncher/Launcher), and MultiMC. It is not affiliated with or endorsed by Mojang Studios, Microsoft, or Prism Launcher.
+- **License:** **GNU General Public License v3.0 ([GPL-3.0-only](LICENSE))** &mdash; see [COPYING.md](COPYING.md) for third-party notices.
+- **Maintainer:** [@introllmortal](https://github.com/introllmortal)
+- **Heritage:** Independent fork built on the open-source foundation of [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), [PineconeMC](https://github.com/ElyPrismLauncher/Launcher), and MultiMC. Not affiliated with or endorsed by Mojang Studios, Microsoft, or Prism Launcher.
