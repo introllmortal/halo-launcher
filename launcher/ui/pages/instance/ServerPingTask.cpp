@@ -1,6 +1,5 @@
 #include "ServerPingTask.h"
 
-#include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -100,11 +99,9 @@ void ServerPingTask::executeTask()
 
         // Now that we have the IP and port, query the server
         McClient* client = new McClient(this, m_domain, ip, port);
-        auto pingTimer = std::make_shared<QElapsedTimer>();
 
-        connect(client, &McClient::succeeded, this, [this, pingTimer](QJsonObject payload) {
-            const int measuredMs = pingTimer->isValid() ? static_cast<int>(pingTimer->elapsed()) : -1;
-            m_result = parseStatusJson(payload, measuredMs);
+        connect(client, &McClient::succeeded, this, [this, client](QJsonObject payload) {
+            m_result = parseStatusJson(payload, client->latencyMs());
             m_outputOnlinePlayers = m_result.onlinePlayers;
             qDebug() << "Online players:" << m_outputOnlinePlayers << "latencyMs:" << m_result.latencyMs;
             emitSucceeded();
@@ -113,7 +110,6 @@ void ServerPingTask::executeTask()
 
         // Delete McClient object when done
         connect(client, &McClient::finished, this, [client]() { client->deleteLater(); });
-        pingTimer->start();
         client->getStatusData();
     });
     connect(resolver, &McResolver::failed, this, [this](QString error) { emitFailed(error); });

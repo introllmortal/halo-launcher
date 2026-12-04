@@ -28,6 +28,7 @@ class QLabel;
 class QMenu;
 class QProgressBar;
 class QPushButton;
+class QResizeEvent;
 class QTimer;
 class QToolButton;
 class QWidget;
@@ -49,6 +50,9 @@ class ServerStatusCard : public QFrame {
     void joinRequested();
     void refreshRequested();
 
+   protected:
+    void resizeEvent(QResizeEvent* event) override;
+
    private:
     enum class PingState {
         Checking,
@@ -57,6 +61,7 @@ class ServerStatusCard : public QFrame {
     };
 
     void updateStatusVisuals();
+    void updateElidedText();
     void updateIconFromBytes(const QByteArray& pngBytes);
     void rebuildPlayerChips(const QStringList& playerNames);
     void copyAddressToClipboard();

@@ -117,3 +117,5 @@ ecm_add_test(NetJobNonRequest_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERS
     TEST_NAME NetJobNonRequest)
 ecm_add_test(DiscordRpc_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Network
     TEST_NAME DiscordRpc)
+ecm_add_test(ServerStatusCard_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME ServerStatusCard)

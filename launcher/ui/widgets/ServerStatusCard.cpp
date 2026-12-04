@@ -28,6 +28,7 @@
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -105,6 +106,7 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
 {
     setObjectName(QStringLiteral("serverStatusCard"));
     setAttribute(Qt::WA_StyledBackground, true);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     setStyleSheet(QStringLiteral(
         "#serverStatusCard {"
         "  background-color: #161B2A;"
@@ -117,8 +119,8 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
         "#serverCardPlayersLabel { color: #CBD5E1; font-size: 11px; font-weight: 600; }"
         "#serverCardIpButton { color: #7DD3FC; background: transparent; border: none; padding: 0px; font-size: 11px; text-align: right; }"
         "#serverCardIpButton:hover { color: #BAE6FD; text-decoration: underline; }"
-        "#serverCardToolBtn { background-color: #1E293B; color: #CBD5E1; border: 1px solid #2D3B55; border-radius: 6px; font-size: 11px; }"
-        "#serverCardToolBtn:hover { background-color: #27354D; color: #F8FAFC; }"
+        "#serverCardSwitchBtn, #serverCardRefreshBtn { background-color: #1E293B; color: #CBD5E1; border: 1px solid #2D3B55; border-radius: 6px; font-size: 11px; }"
+        "#serverCardSwitchBtn:hover, #serverCardRefreshBtn:hover { background-color: #27354D; color: #F8FAFC; }"
         "#serverCardCapacityBar { background-color: #1E293B; border: none; border-radius: 2px; }"
         "#serverCardCapacityBar::chunk { border-radius: 2px; background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #38BDF8, stop:1 #34D399); }"
         "#serverCardPlayerChip { color: #CBD5E1; background-color: #1E293B; border: 1px solid #2D3B55; border-radius: 5px; padding: 1px 5px; font-size: 10px; }"
@@ -150,14 +152,18 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     m_titleLabel = new QLabel(this);
     m_titleLabel->setObjectName(QStringLiteral("serverCardTitle"));
     m_titleLabel->setMinimumWidth(0);
+    m_titleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_titleLabel->setFixedHeight(18);
     titleRow->addWidget(m_titleLabel, 1);
 
     m_pingBadge = new QLabel(this);
     m_pingBadge->setObjectName(QStringLiteral("serverCardPingBadge"));
+    m_pingBadge->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    m_pingBadge->setFixedHeight(18);
     titleRow->addWidget(m_pingBadge, 0, Qt::AlignVCenter);
 
     m_switchButton = new QToolButton(this);
-    m_switchButton->setObjectName(QStringLiteral("serverCardToolBtn"));
+    m_switchButton->setObjectName(QStringLiteral("serverCardSwitchBtn"));
     m_switchButton->setText(QString::fromUtf8("\u25BE"));
     m_switchButton->setFixedSize(22, 22);
     m_switchButton->setPopupMode(QToolButton::InstantPopup);
@@ -167,7 +173,7 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     titleRow->addWidget(m_switchButton);
 
     m_refreshButton = new QToolButton(this);
-    m_refreshButton->setObjectName(QStringLiteral("serverCardToolBtn"));
+    m_refreshButton->setObjectName(QStringLiteral("serverCardRefreshBtn"));
     m_refreshButton->setText(QString::fromUtf8("\u21BB"));
     m_refreshButton->setFixedSize(22, 22);
     m_refreshButton->setCursor(Qt::PointingHandCursor);
@@ -180,6 +186,8 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     m_motdLabel = new QLabel(this);
     m_motdLabel->setObjectName(QStringLiteral("serverCardMotd"));
     m_motdLabel->setMinimumWidth(0);
+    m_motdLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_motdLabel->setFixedHeight(16);
     m_motdLabel->setVisible(false);
     infoCol->addWidget(m_motdLabel);
 
@@ -191,11 +199,15 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
 
     m_playersLabel = new QLabel(this);
     m_playersLabel->setObjectName(QStringLiteral("serverCardPlayersLabel"));
+    m_playersLabel->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    m_playersLabel->setFixedHeight(16);
     statsRow->addWidget(m_playersLabel, 0);
     statsRow->addStretch(1);
 
     m_ipButton = new QPushButton(this);
     m_ipButton->setObjectName(QStringLiteral("serverCardIpButton"));
+    m_ipButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    m_ipButton->setFixedHeight(16);
     m_ipButton->setFlat(true);
     m_ipButton->setCursor(Qt::PointingHandCursor);
     m_ipButton->setFocusPolicy(Qt::NoFocus);
@@ -213,6 +225,8 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     root->addWidget(m_capacityBar);
 
     m_playersStrip = new QWidget(this);
+    m_playersStrip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_playersStrip->setFixedHeight(20);
     m_playersStripLayout = new QHBoxLayout(m_playersStrip);
     m_playersStripLayout->setContentsMargins(0, 0, 0, 0);
     m_playersStripLayout->setSpacing(4);
@@ -221,6 +235,8 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
 
     m_joinButton = new QPushButton(this);
     m_joinButton->setObjectName(QStringLiteral("serverCardJoinButton"));
+    m_joinButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_joinButton->setMinimumHeight(30);
     m_joinButton->setCursor(Qt::PointingHandCursor);
     m_joinButton->setFocusPolicy(Qt::NoFocus);
     connect(m_joinButton, &QPushButton::clicked, this, &ServerStatusCard::joinRequested);
@@ -365,13 +381,29 @@ void ServerStatusCard::rebuildPlayerChips(const QStringList& playerNames)
     m_playersStrip->setVisible(true);
 }
 
-void ServerStatusCard::updateStatusVisuals()
+void ServerStatusCard::resizeEvent(QResizeEvent* event)
 {
+    QFrame::resizeEvent(event);
+    updateElidedText();
+}
+
+void ServerStatusCard::updateElidedText()
+{
+    const int titleWidthAvail =
+        m_titleLabel->width() > 20 ? m_titleLabel->width() : (m_switchButton->isVisible() ? 92 : 114);
     const QString titleText = m_target.label.isEmpty() ? displayServerAddress() : m_target.label;
-    const int maxTitleWidth = m_switchButton->isVisible() ? 106 : 128;
-    m_titleLabel->setText(m_titleLabel->fontMetrics().elidedText(titleText, Qt::ElideRight, maxTitleWidth));
+    m_titleLabel->setText(m_titleLabel->fontMetrics().elidedText(titleText, Qt::ElideRight, titleWidthAvail));
     m_titleLabel->setToolTip(titleText);
 
+    if (m_state == PingState::Online && !m_lastPing.motd.isEmpty()) {
+        const int motdWidthAvail = m_motdLabel->width() > 20 ? m_motdLabel->width() : 172;
+        m_motdLabel->setText(m_motdLabel->fontMetrics().elidedText(m_lastPing.motd, Qt::ElideRight, motdWidthAvail));
+        m_motdLabel->setToolTip(m_lastPing.motd);
+    }
+}
+
+void ServerStatusCard::updateStatusVisuals()
+{
     QString dotColor = QStringLiteral("#F59E0B");
     if (m_state == PingState::Online) {
         dotColor = QStringLiteral("#34D399");
@@ -386,14 +418,15 @@ void ServerStatusCard::updateStatusVisuals()
         m_pingBadge->setText(QString::fromUtf8("\u2014"));
     }
 
-    if (m_state == PingState::Online && !m_lastPing.motd.isEmpty()) {
-        m_motdLabel->setText(m_motdLabel->fontMetrics().elidedText(m_lastPing.motd, Qt::ElideRight, 182));
-        m_motdLabel->setToolTip(m_lastPing.motd);
-        m_motdLabel->setVisible(true);
-    } else {
+    const bool hasMotd = (m_state == PingState::Online && !m_lastPing.motd.isEmpty());
+    m_motdLabel->setVisible(hasMotd);
+    if (!hasMotd) {
         m_motdLabel->clear();
-        m_motdLabel->setVisible(false);
     }
+    if (layout()) {
+        layout()->activate();
+    }
+    updateElidedText();
 
     if (m_state == PingState::Checking) {
         m_playersLabel->setText(tr("Checking server..."));
@@ -425,4 +458,6 @@ void ServerStatusCard::updateStatusVisuals()
         const QString addr = displayServerAddress();
         m_ipButton->setText(m_ipButton->fontMetrics().elidedText(addr, Qt::ElideRight, 110));
     }
+
+    updateGeometry();
 }

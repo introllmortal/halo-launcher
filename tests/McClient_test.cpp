@@ -104,6 +104,7 @@ void attachStatusRequestServer(QTcpServer& server,
 struct StatusQueryOutcome {
     bool completed = false;
     qint64 elapsedMs = 0;
+    int latencyMs = -1;
     int succeededCount = 0;
     int failedCount = 0;
     int finishedCount = 0;
@@ -135,6 +136,7 @@ StatusQueryOutcome runStatusQuery(const QString& address, quint16 port)
     loop.exec();
 
     outcome.elapsedMs = timer.elapsed();
+    outcome.latencyMs = client.latencyMs();
     outcome.completed = !timedOut;
     outcome.succeededCount = succeededSpy.count();
     outcome.failedCount = failedSpy.count();
@@ -285,6 +287,7 @@ class McClientTest : public QObject {
         QCOMPARE(outcome.failedCount, 0);
         QCOMPARE(outcome.succeededCount, 1);
         QCOMPARE(outcome.finishedCount, 1);
+        QCOMPARE(outcome.latencyMs, -1);
         QCOMPARE(outcome.lastPayload.value(QStringLiteral("players")).toObject().value(QStringLiteral("online")).toInt(), 7);
     }
 
@@ -367,6 +370,81 @@ class McClientTest : public QObject {
         QVERIFY(minimal.motd.isEmpty());
         QVERIFY(minimal.samplePlayers.isEmpty());
         QVERIFY(minimal.faviconPng.isEmpty());
+    }
+
+    void measuresRealPingPongLatencyNotStatusDelay()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+
+        const QByteArray statusJson = QByteArrayLiteral("{\"players\":{\"online\":3,\"max\":30},\"description\":\"PingTest\"}");
+        QByteArray statusBody;
+        McClient::writeVarInt(statusBody, 0x00);
+        McClient::writeVarInt(statusBody, static_cast<int>(statusJson.size()));
+        statusBody.append(statusJson);
+
+        QByteArray fullStatusPacket;
+        McClient::writeVarInt(fullStatusPacket, static_cast<int>(statusBody.size()));
+        fullStatusPacket.append(statusBody);
+
+        int pingPacketId = -1;
+        qsizetype pingPayloadSize = -1;
+
+        QObject::connect(&server, &QTcpServer::newConnection, this, [&server, fullStatusPacket, &pingPacketId, &pingPayloadSize]() {
+            QTcpSocket* clientSocket = server.nextPendingConnection();
+            auto incomingBuffer = std::make_shared<QByteArray>();
+            auto packetsRead = std::make_shared<int>(0);
+            auto statusSent = std::make_shared<bool>(false);
+
+            QObject::connect(clientSocket, &QTcpSocket::readyRead, clientSocket,
+                             [clientSocket, incomingBuffer, packetsRead, statusSent, fullStatusPacket, &pingPacketId, &pingPayloadSize]() {
+                                 incomingBuffer->append(clientSocket->readAll());
+                                 while (true) {
+                                     int packetLen = 0;
+                                     int lenBytes = 0;
+                                     if (!tryReadVarInt(*incomingBuffer, packetLen, lenBytes)) {
+                                         break;
+                                     }
+                                     if (packetLen <= 0 || incomingBuffer->size() < lenBytes + packetLen) {
+                                         break;
+                                     }
+                                     QByteArray packetBody = incomingBuffer->mid(lenBytes, packetLen);
+                                     incomingBuffer->remove(0, lenBytes + packetLen);
+                                     ++(*packetsRead);
+
+                                     if (*packetsRead == 2 && !(*statusSent)) {
+                                         *statusSent = true;
+                                         // Simulate a 180 ms server-side Status JSON assembly delay before responding.
+                                         QTimer::singleShot(180, clientSocket, [clientSocket, fullStatusPacket]() {
+                                             clientSocket->write(fullStatusPacket);
+                                             clientSocket->flush();
+                                         });
+                                     } else if (*packetsRead == 3) {
+                                         int idBytes = 0;
+                                         if (tryReadVarInt(packetBody, pingPacketId, idBytes)) {
+                                             pingPayloadSize = packetBody.size() - idBytes;
+                                         }
+                                         QByteArray pongPacket;
+                                         McClient::writeVarInt(pongPacket, static_cast<int>(packetBody.size()));
+                                         pongPacket.append(packetBody);
+                                         clientSocket->write(pongPacket);
+                                         clientSocket->flush();
+                                     }
+                                 }
+                             });
+            QObject::connect(clientSocket, &QTcpSocket::disconnected, clientSocket, &QObject::deleteLater);
+        });
+
+        const StatusQueryOutcome outcome = runStatusQuery(QStringLiteral("localhost"), server.serverPort());
+        QVERIFY(outcome.completed);
+        QCOMPARE(outcome.failedCount, 0);
+        QCOMPARE(outcome.succeededCount, 1);
+        QCOMPARE(outcome.finishedCount, 1);
+        QCOMPARE(pingPacketId, 0x01);
+        QCOMPARE(pingPayloadSize, qsizetype(8));
+        QVERIFY2(outcome.latencyMs >= 0 && outcome.latencyMs < 120,
+                 qPrintable(QStringLiteral("Expected real ping RTT < 120 ms (excluding 180 ms status delay), got %1 ms")
+                                .arg(outcome.latencyMs)));
     }
 };
 

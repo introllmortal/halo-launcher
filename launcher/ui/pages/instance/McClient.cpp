@@ -1,5 +1,8 @@
 #include "McClient.h"
 
+#include <QAbstractSocket>
+#include <QDataStream>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
@@ -11,36 +14,79 @@
 
 McClient::McClient(QObject* parent, QString domain, QString ip, const uint16_t port)
     : QObject(parent), m_domain(std::move(domain)), m_ip(std::move(ip)), m_port(port)
-{}
+{
+    m_connectTimeoutTimer.setSingleShot(true);
+    m_connectTimeoutTimer.setInterval(5000);
+    connect(&m_connectTimeoutTimer, &QTimer::timeout, this, [this]() {
+        if (m_responseReadState == ResponseReadState::Waiting || m_responseReadState == ResponseReadState::GotLength) {
+            m_socket.abort();
+            emitFail(QStringLiteral("Connection timed out"));
+        }
+    });
+
+    m_pongTimeoutTimer.setSingleShot(true);
+    m_pongTimeoutTimer.setInterval(1500);
+    connect(&m_pongTimeoutTimer, &QTimer::timeout, this, [this]() {
+        if (m_responseReadState == ResponseReadState::WaitingPongLength || m_responseReadState == ResponseReadState::GotPongLength) {
+            finishWithParsedStatus(-1);
+        }
+    });
+}
 
 void McClient::getStatusData()
 {
     qDebug() << "Connecting to socket..";
 
+    connect(&m_socket, &QTcpSocket::readyRead, this, &McClient::readRawResponse);
     connect(&m_socket, &QTcpSocket::connected, this, [this]() {
         qDebug() << "Connected to socket successfully";
+        m_socket.setSocketOption(QAbstractSocket::LowDelayOption, 1);
         sendRequest();
-
-        connect(&m_socket, &QTcpSocket::readyRead, this, &McClient::readRawResponse);
+    });
+    connect(&m_socket, &QTcpSocket::disconnected, this, [this]() {
+        if (m_responseReadState == ResponseReadState::WaitingPongLength || m_responseReadState == ResponseReadState::GotPongLength) {
+            finishWithParsedStatus(-1);
+        }
+    });
+    connect(&m_socket, &QTcpSocket::errorOccurred, this, [this]() {
+        if (m_responseReadState == ResponseReadState::WaitingPongLength || m_responseReadState == ResponseReadState::GotPongLength) {
+            finishWithParsedStatus(-1);
+            return;
+        }
+        emitFail("Socket disconnected: " + m_socket.errorString());
     });
 
-    connect(&m_socket, &QTcpSocket::errorOccurred, this, [this]() { emitFail("Socket disconnected: " + m_socket.errorString()); });
-
+    m_connectTimeoutTimer.start();
     m_socket.connectToHost(m_ip, m_port);
 }
 
 void McClient::sendRequest()
 {
-    QByteArray data;
-    writeVarInt(data, 0x00);      // packet ID
-    writeVarInt(data, 763);       // hardcoded protocol version (763 = 1.20.1)
-    writeString(data, m_domain);  // server address
-    writeUInt16(data, m_port);    // server port
-    writeVarInt(data, 0x01);      // next state
-    writePacketToSocket(data);    // send handshake packet
+    QByteArray handshakeBytes;
+    writeVarInt(handshakeBytes, 0x00);      // packet ID
+    writeVarInt(handshakeBytes, 763);       // hardcoded protocol version (763 = 1.20.1)
+    writeString(handshakeBytes, m_domain);  // server address
+    writeUInt16(handshakeBytes, m_port);    // server port
+    writeVarInt(handshakeBytes, 0x01);      // next state
+    writePacketToSocket(handshakeBytes);    // send handshake packet
 
-    writeVarInt(data, 0x00);    // packet ID
-    writePacketToSocket(data);  // send status packet
+    QByteArray statusBytes;
+    writeVarInt(statusBytes, 0x00);    // packet ID
+    writePacketToSocket(statusBytes);  // send status packet
+}
+
+void McClient::sendPingRequest()
+{
+    m_pingPayload = QDateTime::currentMSecsSinceEpoch();
+    QByteArray pingBytes;
+    writeVarInt(pingBytes, 0x01);
+    writeInt64(pingBytes, m_pingPayload);
+
+    m_responseReadState = ResponseReadState::WaitingPongLength;
+    m_wantedRespLength = 0;
+    m_pongTimeoutTimer.start();
+    m_pingTimer.start();
+    writePacketToSocket(pingBytes);
 }
 
 void McClient::readRawResponse()
@@ -50,66 +96,130 @@ void McClient::readRawResponse()
     }
 
     m_resp.append(m_socket.readAll());
-    if (m_responseReadState == ResponseReadState::Waiting) {
-        bool hasVarIntTerminator = false;
-        const qsizetype scanLimit = qMin<qsizetype>(m_resp.size(), 5);
-        for (qsizetype idx = 0; idx < scanLimit; ++idx) {
-            if ((static_cast<uint8_t>(m_resp.at(idx)) & 0x80u) == 0u) {
-                hasVarIntTerminator = true;
-                break;
+
+    if (m_responseReadState == ResponseReadState::Waiting || m_responseReadState == ResponseReadState::GotLength) {
+        if (m_responseReadState == ResponseReadState::Waiting) {
+            bool hasVarIntTerminator = false;
+            const qsizetype scanLimit = qMin<qsizetype>(m_resp.size(), 5);
+            for (qsizetype idx = 0; idx < scanLimit; ++idx) {
+                if ((static_cast<uint8_t>(m_resp.at(idx)) & 0x80u) == 0u) {
+                    hasVarIntTerminator = true;
+                    break;
+                }
+            }
+            if (hasVarIntTerminator || m_resp.size() >= 5) {
+                try {
+                    m_wantedRespLength = readVarInt(m_resp);
+                } catch (const Exception& err) {
+                    emitFail(err.cause());
+                    m_socket.abort();
+                    return;
+                }
+                if (m_wantedRespLength <= 0 || m_wantedRespLength > 16 * 1024 * 1024) {
+                    emitFail(QStringLiteral("Invalid Minecraft status packet length: %1").arg(m_wantedRespLength));
+                    m_socket.abort();
+                    return;
+                }
+                m_responseReadState = ResponseReadState::GotLength;
             }
         }
-        if (hasVarIntTerminator || m_resp.size() >= 5) {
+
+        if (m_responseReadState == ResponseReadState::GotLength && m_resp.size() >= m_wantedRespLength) {
+            m_connectTimeoutTimer.stop();
+            QByteArray statusPacket = m_resp.left(m_wantedRespLength);
+            m_resp.remove(0, m_wantedRespLength);
+            m_resp.clear();
+
             try {
-                m_wantedRespLength = readVarInt(m_resp);
+                if (!parseStatusPacket(statusPacket, m_parsedStatus)) {
+                    m_socket.abort();
+                    return;
+                }
             } catch (const Exception& err) {
                 emitFail(err.cause());
                 m_socket.abort();
                 return;
             }
-            if (m_wantedRespLength <= 0 || m_wantedRespLength > 16 * 1024 * 1024) {
-                emitFail(QStringLiteral("Invalid Minecraft status packet length: %1").arg(m_wantedRespLength));
-                m_socket.abort();
+            sendPingRequest();
+        }
+        return;
+    }
+
+    if (m_responseReadState == ResponseReadState::WaitingPongLength) {
+        bool hasPongVarIntTerminator = false;
+        const qsizetype scanLimit = qMin<qsizetype>(m_resp.size(), 5);
+        for (qsizetype idx = 0; idx < scanLimit; ++idx) {
+            if ((static_cast<uint8_t>(m_resp.at(idx)) & 0x80u) == 0u) {
+                hasPongVarIntTerminator = true;
+                break;
+            }
+        }
+        if (hasPongVarIntTerminator || m_resp.size() >= 5) {
+            try {
+                m_wantedRespLength = readVarInt(m_resp);
+            } catch (const Exception&) {
+                finishWithParsedStatus(-1);
                 return;
             }
-            m_responseReadState = ResponseReadState::GotLength;
+            if (m_wantedRespLength <= 0 || m_wantedRespLength > 64) {
+                finishWithParsedStatus(-1);
+                return;
+            }
+            m_responseReadState = ResponseReadState::GotPongLength;
         }
     }
 
-    if (m_responseReadState == ResponseReadState::GotLength && m_resp.size() >= m_wantedRespLength) {
-        if (m_resp.size() > m_wantedRespLength) {
-            qDebug().nospace() << "Warning: Packet length doesn't match actual packet size (" << m_wantedRespLength << " expected vs "
-                               << m_resp.size() << " received)";
+    if (m_responseReadState == ResponseReadState::GotPongLength && m_resp.size() >= m_wantedRespLength) {
+        const int measuredMs = m_pingTimer.isValid() ? static_cast<int>(m_pingTimer.elapsed()) : -1;
+        QByteArray pongPacket = m_resp.left(m_wantedRespLength);
+        m_resp.remove(0, m_wantedRespLength);
+        if (parsePongPacket(pongPacket)) {
+            finishWithParsedStatus(measuredMs);
+        } else {
+            finishWithParsedStatus(-1);
         }
-        try {
-            parseResponse();
-        } catch (const Exception& e) {
-            emitFail(e.cause());
-        }
-        m_responseReadState = ResponseReadState::Finished;
     }
 }
 
-void McClient::parseResponse()
+bool McClient::parseStatusPacket(QByteArray& packetBytes, QJsonObject& outStatus)
 {
     qDebug() << "Received response successfully";
 
-    const int packetID = readVarInt(m_resp);
+    const int packetID = readVarInt(packetBytes);
     if (packetID != 0x00) {
         throw Exception(QString("Packet ID doesn't match expected value (0x00 vs 0x%1)").arg(packetID, 0, 16));
     }
 
-    Q_UNUSED(readVarInt(m_resp));  // json length
+    Q_UNUSED(readVarInt(packetBytes));  // json length
 
-    // 'resp' should now be the JSON string
     QJsonParseError parseError;
-    const QJsonDocument doc = Json::parseUntilGarbage(m_resp, &parseError);
+    const QJsonDocument doc = Json::parseUntilGarbage(packetBytes, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
         qDebug() << "Failed to parse JSON:" << parseError.errorString();
         emitFail(parseError.errorString());
-        return;
+        return false;
     }
-    emitSucceed(doc.object());
+    outStatus = doc.object();
+    return true;
+}
+
+bool McClient::parsePongPacket(QByteArray& packetBytes) const
+{
+    try {
+        const int packetID = readVarInt(packetBytes);
+        return packetID == 0x01 && packetBytes.size() == 8;
+    } catch (const Exception&) {
+        return false;
+    }
+}
+
+void McClient::finishWithParsedStatus(int measuredLatencyMs)
+{
+    m_connectTimeoutTimer.stop();
+    m_pongTimeoutTimer.stop();
+    m_latencyMs = measuredLatencyMs;
+    emitSucceed(std::move(m_parsedStatus));
+    m_socket.disconnectFromHost();
 }
 
 // NOLINTBEGIN(*-signed-bitwise)
@@ -166,9 +276,16 @@ uint8_t McClient::readByte(QByteArray& data)
     return byte;
 }
 
-void McClient::writeUInt16(QByteArray& data, const uint16_t value)
+void McClient::writeUInt16(QByteArray& targetBytes, const uint16_t value)
 {
-    QDataStream stream(&data, QIODeviceBase::Append);
+    QDataStream stream(&targetBytes, QIODeviceBase::Append);
+    stream.setByteOrder(QDataStream::BigEndian);
+    stream << value;
+}
+
+void McClient::writeInt64(QByteArray& targetBytes, const qint64 value)
+{
+    QDataStream stream(&targetBytes, QIODeviceBase::Append);
     stream.setByteOrder(QDataStream::BigEndian);
     stream << value;
 }
@@ -196,6 +313,8 @@ void McClient::writePacketToSocket(QByteArray& packetBytes)
 
 void McClient::emitFail(const QString& error)
 {
+    m_connectTimeoutTimer.stop();
+    m_pongTimeoutTimer.stop();
     if (m_responseReadState == ResponseReadState::Finished) {
         return;
     }
@@ -207,6 +326,8 @@ void McClient::emitFail(const QString& error)
 
 void McClient::emitSucceed(QJsonObject responseObj)
 {
+    m_connectTimeoutTimer.stop();
+    m_pongTimeoutTimer.stop();
     if (m_responseReadState == ResponseReadState::Finished) {
         return;
     }

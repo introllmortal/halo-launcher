@@ -25,6 +25,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QStackedWidget>
 #include <QTimer>
@@ -55,7 +56,7 @@ QPushButton* makePanelPushButton(const QString& iconName, const QString& objectN
 InstanceInspector::InstanceInspector(const Actions& actions, QWidget* parent) : QWidget(parent), m_actions(actions)
 {
     setObjectName(QStringLiteral("instanceInspector"));
-    setFixedWidth(274);
+    setFixedWidth(290);
     setAttribute(Qt::WA_StyledBackground, true);
 
     auto* outer = new QVBoxLayout(this);
@@ -118,7 +119,7 @@ void InstanceInspector::buildDetailsPage()
 {
     auto* detailsPage = new QWidget(this);
     auto* layout = new QVBoxLayout(detailsPage);
-    layout->setContentsMargins(14, 14, 14, 14);
+    layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(9);
 
     // Unified Hero Header: artwork banner + icon + title + rename + status badges
@@ -358,7 +359,21 @@ void InstanceInspector::buildDetailsPage()
         makePanelPushButton(QStringLiteral("delete"), QStringLiteral("inspectorDangerButton"), m_actions.deleteInstance, detailsPage);
     layout->addWidget(m_deleteButton);
 
-    m_stack->addWidget(detailsPage);
+    auto* detailsScroll = new QScrollArea(this);
+    detailsScroll->setObjectName(QStringLiteral("inspectorDetailsScroll"));
+    detailsScroll->setWidgetResizable(true);
+    detailsScroll->setFrameShape(QFrame::NoFrame);
+    detailsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    detailsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    detailsScroll->setStyleSheet(QStringLiteral(
+        "QScrollArea#inspectorDetailsScroll { background: transparent; border: none; }"
+        "QScrollArea#inspectorDetailsScroll > QWidget > QWidget { background: transparent; }"
+        "QScrollArea#inspectorDetailsScroll QScrollBar:vertical { width: 6px; background: transparent; margin: 4px 1px 4px 0px; }"
+        "QScrollArea#inspectorDetailsScroll QScrollBar::handle:vertical { background: #2D3B55; border-radius: 3px; min-height: 24px; }"
+        "QScrollArea#inspectorDetailsScroll QScrollBar::add-line:vertical, QScrollArea#inspectorDetailsScroll QScrollBar::sub-line:vertical { height: 0px; }"));
+    detailsPage->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+    detailsScroll->setWidget(detailsPage);
+    m_stack->addWidget(detailsScroll);
 }
 
 QToolButton* InstanceInspector::makeGridButton(const QString& iconName, QAction* action, QWidget* parent)
