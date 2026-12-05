@@ -214,6 +214,116 @@ class ZipRangeDeltaTest : public QObject {
         QVERIFY(parsedOk);
         QVERIFY(entries.isEmpty());
     }
+
+    void testLegacyManifestFallbackRemovesDeletedAndReplacedMods()
+    {
+        QTemporaryDir instDir;
+        QVERIFY(instDir.isValid());
+        const QString instanceRoot = instDir.path();
+        const QString gameRoot = FS::PathCombine(instanceRoot, ".minecraft");
+
+        const QByteArray oldArsBytes("ars-5.13.0-bytes");
+        const QByteArray newArsBytes("ars-5.14.0-bytes");
+        const QByteArray deletedModBytes("deleted-pack-mod");
+        const QByteArray disabledModBytes("disabled-pack-mod");
+        const QByteArray playerModBytes("player-personal-mod");
+
+        writeLocalFile(gameRoot, "mods/ars_nouveau-1.21.1-5.13.0.jar", oldArsBytes);
+        writeLocalFile(gameRoot, "mods/deleted_pack_mod-1.0.jar", deletedModBytes);
+        writeLocalFile(gameRoot, "mods/disabled_pack_mod-1.0.jar.disabled", disabledModBytes);
+        writeLocalFile(gameRoot, "mods/player_personal.jar", playerModBytes);
+
+        // Legacy manifest_mods.json only (no .halo_managed_files.json present)
+        const QByteArray legacyJson = QByteArrayLiteral(
+            "[{\"Name\":\"ars_nouveau-1.21.1-5.13.0.jar\"},"
+            "{\"Name\":\"deleted_pack_mod-1.0.jar\"},"
+            "{\"Name\":\"disabled_pack_mod-1.0.jar\"}]");
+        writeLocalFile(instanceRoot, "manifest_mods.json", legacyJson);
+
+        const QByteArray zipBytes = buildTestZip({
+            { ".minecraft/mods/ars_nouveau-1.21.1-5.14.0.jar", newArsBytes, true },
+        });
+        LocalRangeServer server(zipBytes, true);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+
+        QNetworkAccessManager nam;
+        ZipDeltaPlanTask planTask(&nam, QUrl(QString("http://127.0.0.1:%1/pack.zip").arg(server.serverPort())), instanceRoot,
+                                 gameRoot, "2.2.0");
+        QEventLoop loop;
+        connect(&planTask, &Task::finished, &loop, &QEventLoop::quit);
+        planTask.start();
+        loop.exec();
+
+        QVERIFY2(planTask.wasSuccessful(), qPrintable(planTask.failReason()));
+        const ZipDeltaPlan& plan = planTask.plan();
+        QVERIFY(plan.pathsToRemove.contains(QStringLiteral("mods/ars_nouveau-1.21.1-5.13.0.jar")));
+        QVERIFY(plan.pathsToRemove.contains(QStringLiteral("mods/deleted_pack_mod-1.0.jar")));
+        QVERIFY(plan.pathsToRemove.contains(QStringLiteral("mods/disabled_pack_mod-1.0.jar.disabled")));
+        QVERIFY(!plan.pathsToRemove.contains(QStringLiteral("mods/player_personal.jar")));
+    }
+
+    void testStemFallbackCleansPollutedDuplicateModsWithoutIndex()
+    {
+        QTemporaryDir instDir;
+        QVERIFY(instDir.isValid());
+        const QString instanceRoot = instDir.path();
+        const QString gameRoot = FS::PathCombine(instanceRoot, ".minecraft");
+
+        const QByteArray arsNewBytes("ars-5.14.0-current");
+        const QByteArray reviveNewBytes("revive-2.1.3-current");
+        const QByteArray stuffNewBytes("stuff-2.1.5a-current");
+        const QByteArray playerModBytes("player-personal-mod");
+
+        writeLocalFile(gameRoot, "mods/ars_nouveau-1.21.1-5.13.0.jar", QByteArray("ars-old"));
+        writeLocalFile(gameRoot, "mods/ars_nouveau-1.21.1-5.14.0.jar", arsNewBytes);
+        writeLocalFile(gameRoot, "mods/PlayerRevive_NEOFORGE_v2.1.2_mc1.21.1.jar", QByteArray("revive-old"));
+        writeLocalFile(gameRoot, "mods/PlayerRevive_NEOFORGE_v2.1.3_mc1.21.1.jar", reviveNewBytes);
+        writeLocalFile(gameRoot, "mods/create-stuff-additions1.21.1_v2.1.4b.jar", QByteArray("stuff-old"));
+        writeLocalFile(gameRoot, "mods/create-stuff-additions_neoforge-1.21.1_v2.1.5a.jar", stuffNewBytes);
+        writeLocalFile(gameRoot, "mods/player_personal.jar", playerModBytes);
+
+        // .halo_managed_files.json already lists only 2.0 (simulating an already-polluted update)
+        ManagedFilesManifest currentOnly;
+        currentOnly.version = QStringLiteral("2.2.0");
+        for (const QString& rel : { QStringLiteral("mods/ars_nouveau-1.21.1-5.14.0.jar"),
+                                    QStringLiteral("mods/PlayerRevive_NEOFORGE_v2.1.3_mc1.21.1.jar"),
+                                    QStringLiteral("mods/create-stuff-additions_neoforge-1.21.1_v2.1.5a.jar") }) {
+            ManagedFileRecord rec;
+            rec.path = rel;
+            const QByteArray raw = readLocalFile(gameRoot, rel);
+            rec.size = raw.size();
+            rec.crc32 = ZipRangeUtils::computeBytesCrc32(raw);
+            currentOnly.files.append(rec);
+        }
+        QVERIFY(ManagedFilesIndex::save(instanceRoot, currentOnly));
+
+        const QByteArray zipBytes = buildTestZip({
+            { ".minecraft/mods/ars_nouveau-1.21.1-5.14.0.jar", arsNewBytes, true },
+            { ".minecraft/mods/PlayerRevive_NEOFORGE_v2.1.3_mc1.21.1.jar", reviveNewBytes, true },
+            { ".minecraft/mods/create-stuff-additions_neoforge-1.21.1_v2.1.5a.jar", stuffNewBytes, true },
+        });
+        LocalRangeServer server(zipBytes, true);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+
+        QNetworkAccessManager nam;
+        ZipDeltaPlanTask planTask(&nam, QUrl(QString("http://127.0.0.1:%1/pack.zip").arg(server.serverPort())), instanceRoot,
+                                 gameRoot, "2.2.0");
+        QEventLoop loop;
+        connect(&planTask, &Task::finished, &loop, &QEventLoop::quit);
+        planTask.start();
+        loop.exec();
+
+        QVERIFY2(planTask.wasSuccessful(), qPrintable(planTask.failReason()));
+        const ZipDeltaPlan& plan = planTask.plan();
+        QVERIFY(plan.entriesToDownload.isEmpty());
+        QVERIFY(plan.pathsToRemove.contains(QStringLiteral("mods/ars_nouveau-1.21.1-5.13.0.jar")));
+        QVERIFY(plan.pathsToRemove.contains(QStringLiteral("mods/PlayerRevive_NEOFORGE_v2.1.2_mc1.21.1.jar")));
+        QVERIFY(plan.pathsToRemove.contains(QStringLiteral("mods/create-stuff-additions1.21.1_v2.1.4b.jar")));
+        QVERIFY(!plan.pathsToRemove.contains(QStringLiteral("mods/ars_nouveau-1.21.1-5.14.0.jar")));
+        QVERIFY(!plan.pathsToRemove.contains(QStringLiteral("mods/PlayerRevive_NEOFORGE_v2.1.3_mc1.21.1.jar")));
+        QVERIFY(!plan.pathsToRemove.contains(QStringLiteral("mods/create-stuff-additions_neoforge-1.21.1_v2.1.5a.jar")));
+        QVERIFY(!plan.pathsToRemove.contains(QStringLiteral("mods/player_personal.jar")));
+    }
 };
 
 QTEST_GUILESS_MAIN(ZipRangeDeltaTest)

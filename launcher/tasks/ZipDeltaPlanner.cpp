@@ -18,8 +18,10 @@
 
 #include "ZipDeltaPlanner.h"
 
+#include <QFileInfo>
 #include <QHash>
 #include <QSet>
+#include <algorithm>
 
 #include "FileSystem.h"
 #include "net/HttpRangeClient.h"
@@ -220,10 +222,37 @@ void ZipDeltaPlanTask::buildLocalDiffPlan(const QByteArray& cdBytes)
         m_plan.downloadUncompressedBytes += entry.uncompressedSize;
     }
 
+    ManagedFilesManifest previousIndex;
     if (!m_instanceRoot.isEmpty()) {
-        const ManagedFilesManifest previousIndex = ManagedFilesIndex::load(m_instanceRoot);
-        m_plan.pathsToRemove = ManagedFilesIndex::computeRemovedPaths(previousIndex, managedPathSet);
+        previousIndex = ManagedFilesIndex::load(m_instanceRoot);
     }
+    if (previousIndex.files.isEmpty()) {
+        previousIndex = ManagedFilesIndex::loadLegacyModManifest(m_instanceRoot, m_gameRoot);
+    }
+
+    QStringList removals = ManagedFilesIndex::computeRemovedPaths(previousIndex, managedPathSet);
+    QSet<QString> removalSet(removals.cbegin(), removals.cend());
+
+    for (const QString& removedPath : removals) {
+        if (!removedPath.startsWith(QStringLiteral("mods/")) || !removedPath.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive)) {
+            continue;
+        }
+        const QString disabledRel = removedPath + QStringLiteral(".disabled");
+        if (!removalSet.contains(disabledRel) && DeltaSyncTask::isPathSafe(disabledRel) &&
+            !ManagedFilesIndex::hasSymlinkInRelativeChain(m_gameRoot, disabledRel) &&
+            QFileInfo::exists(FS::PathCombine(m_gameRoot, disabledRel))) {
+            removalSet.insert(disabledRel);
+        }
+    }
+
+    const QStringList stemRemovals = ManagedFilesIndex::computeStaleModStemRemovals(m_gameRoot, managedPathSet);
+    for (const QString& stalePath : stemRemovals) {
+        removalSet.insert(stalePath);
+    }
+
+    QStringList combinedRemovals(removalSet.cbegin(), removalSet.cend());
+    std::sort(combinedRemovals.begin(), combinedRemovals.end());
+    m_plan.pathsToRemove = combinedRemovals;
 
     m_plan.valid = true;
     emitSucceeded();

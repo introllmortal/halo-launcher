@@ -182,11 +182,13 @@ void DeltaSyncTask::persistManagedIndex()
             indexManifest.files.append(record);
         }
         ManagedFilesIndex::save(m_instance->instanceRoot(), indexManifest);
+        ManagedFilesIndex::saveLegacyModManifest(m_instance->instanceRoot(), m_instance->gameRoot(), indexManifest);
         return;
     }
 
-    ManagedFilesIndex::save(m_instance->instanceRoot(),
-                            ManagedFilesIndex::scanGameRoot(m_instance->gameRoot(), m_targetVersion));
+    const ManagedFilesManifest scannedManifest = ManagedFilesIndex::scanGameRoot(m_instance->gameRoot(), m_targetVersion);
+    ManagedFilesIndex::save(m_instance->instanceRoot(), scannedManifest);
+    ManagedFilesIndex::saveLegacyModManifest(m_instance->instanceRoot(), m_instance->gameRoot(), scannedManifest);
 }
 
 void DeltaSyncTask::cleanupStagingDir()

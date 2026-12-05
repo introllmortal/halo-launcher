@@ -40,13 +40,24 @@ namespace ManagedFilesIndex {
 QString indexFilePath(const QString& instanceRoot);
 
 ManagedFilesManifest load(const QString& instanceRoot);
+ManagedFilesManifest loadLegacyModManifest(const QString& instanceRoot, const QString& gameRoot);
 bool save(const QString& instanceRoot, const ManagedFilesManifest& manifest);
+bool saveLegacyModManifest(const QString& instanceRoot, const QString& gameRoot, const ManagedFilesManifest& manifest);
 
 /**
  * Returns managed paths present in previousManifest that are absent from nextPaths
  * and pass path safety checks (personal player files are never included).
  */
 QStringList computeRemovedPaths(const ManagedFilesManifest& previousManifest, const QSet<QString>& nextPaths);
+
+/** Extracts a version-stripped mod stem from a mod .jar or .jar.disabled filename. */
+QString extractModStem(const QString& fileName);
+
+/**
+ * Finds stale mod .jar/.jar.disabled files in gameRoot/mods whose normalized stem matches
+ * a unique incoming mods/*.jar entry in nextPaths with a different filename.
+ */
+QStringList computeStaleModStemRemovals(const QString& gameRoot, const QSet<QString>& nextPaths);
 
 /**
  * Scans managed directories inside gameRoot to build an index after a full archive import.
