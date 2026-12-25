@@ -36,4 +36,8 @@ class CatPainter : public QObject {
    private:
     QMovie* m_movie = nullptr;
     QPixmap m_image;
+    QPixmap m_scaledCache;
+    QSize m_cachedViewportSize;
+    QString m_cachedFit;
+    qreal m_cachedDpr = 0.0;
 };

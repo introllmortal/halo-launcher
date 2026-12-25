@@ -466,4 +466,23 @@ Review or move it manually before rolling back again.</source>
         <translation>Не удалось заменить файлы сборки из снимка. Возможно, какой-то файл занят другой программой.</translation>
     </message>
 </context>
+<context>
+    <name>ServerStatusCard</name>
+    <message><source>Switch server or world</source><translation>Сменить сервер или мир</translation></message>
+    <message><source>Refresh server status</source><translation>Обновить статус сервера</translation></message>
+    <message><source>Click to copy server address</source><translation>Нажмите, чтобы скопировать адрес сервера</translation></message>
+    <message><source>Join Server Now</source><translation>Войти на сервер</translation></message>
+    <message><source>%1 ms</source><translation>%1 мс</translation></message>
+    <message><source>Checking server...</source><translation>Проверка сервера...</translation></message>
+    <message><source>Server offline</source><translation>Сервер оффлайн</translation></message>
+    <message><source>Online: %1 / %2</source><translation>Онлайн: %1 / %2</translation></message>
+    <message><source>Online: %1</source><translation>Онлайн: %1</translation></message>
+    <message><source>Server online</source><translation>Сервер онлайн</translation></message>
+    <message><source>Copied</source><translation>Скопировано</translation></message>
+    <message><source>+%1</source><translation>+%1</translation></message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message><source>Snapshots are currently not supported by CurseForge modpacks.</source><translation>Снапшоты сейчас не поддерживаются модпаками CurseForge.</translation></message>
+</context>
 </TS>

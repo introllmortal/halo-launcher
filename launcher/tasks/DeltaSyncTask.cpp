@@ -86,25 +86,35 @@ DeltaSyncTask::~DeltaSyncTask()
 
 bool DeltaSyncTask::abort()
 {
+    bool hasActiveDownload = false;
     if (m_downloadJob && m_downloadJob->isRunning()) {
+        hasActiveDownload = true;
         m_downloadJob->abort();
     }
     if (m_zipDownloader && m_zipDownloader->isRunning()) {
+        hasActiveDownload = true;
         m_zipDownloader->abort();
     }
-    cleanupTemporaryDirs();
+    if (!hasActiveDownload) {
+        cleanupTemporaryDirs();
+    }
     return Task::abort();
 }
 
 bool DeltaSyncTask::isPathSafe(const QString& rawPath)
 {
-    if (rawPath.isEmpty() || rawPath.startsWith('/') || rawPath.startsWith('\\') ||
-        rawPath.contains("..") || rawPath.contains(':')) {
+    if (rawPath.isEmpty() || rawPath.startsWith('/') || rawPath.startsWith('\\') || rawPath.contains(':')) {
         return false;
     }
 
-    const QString clean = QDir::cleanPath(QString(rawPath).replace('\\', '/'));
-    if (clean.startsWith('/') || clean.startsWith('\\') || clean.contains("..") || clean.contains(':') || clean.endsWith('/')) {
+    const QString normalized = QString(rawPath).replace('\\', '/');
+    if (normalized.split('/').contains(QStringLiteral(".."))) {
+        return false;
+    }
+
+    const QString clean = QDir::cleanPath(normalized);
+    if (clean.startsWith('/') || clean.startsWith('\\') || clean.contains(':') || clean.endsWith('/') ||
+        clean.split('/').contains(QStringLiteral(".."))) {
         return false;
     }
 

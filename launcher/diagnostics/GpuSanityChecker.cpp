@@ -110,24 +110,21 @@ bool queryRegistryPreference(const QString& filePath)
         return false;
     }
 
-    wchar_t buffer[256] = {0};
-    DWORD bufferSize = sizeof(buffer);
+    DWORD bufferSize = 0;
     DWORD type = 0;
+    status = RegQueryValueExW(hKey, wPath.c_str(), nullptr, &type, nullptr, &bufferSize);
+    if (status != ERROR_SUCCESS || bufferSize == 0 || (type != REG_SZ && type != REG_EXPAND_SZ)) {
+        RegCloseKey(hKey);
+        return false;
+    }
 
-    status = RegQueryValueExW(
-        hKey,
-        wPath.c_str(),
-        nullptr,
-        &type,
-        reinterpret_cast<LPBYTE>(buffer),
-        &bufferSize
-    );
-
+    std::vector<wchar_t> buffer((bufferSize / sizeof(wchar_t)) + 2, 0);
+    status = RegQueryValueExW(hKey, wPath.c_str(), nullptr, &type, reinterpret_cast<LPBYTE>(buffer.data()), &bufferSize);
     RegCloseKey(hKey);
 
     if (status == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ)) {
-        QString val = QString::fromWCharArray(buffer);
-        return val.contains("GpuPreference=2");
+        QString prefValue = QString::fromWCharArray(buffer.data());
+        return prefValue.contains(QStringLiteral("GpuPreference=2"));
     }
 
     return false;
@@ -175,10 +172,18 @@ std::vector<GpuAdapterInfo> GpuSanityChecker::detectAdapters()
                     } else {
                         info.isSoftware = false;
 
+                        const QString lowerName = info.name.toLower();
+                        const bool looksLikeIntegratedApu =
+                            lowerName.contains(QStringLiteral("radeon(tm) graphics")) ||
+                            lowerName.contains(QStringLiteral("radeon graphics")) ||
+                            lowerName.contains(QStringLiteral("uhd graphics")) ||
+                            lowerName.contains(QStringLiteral("iris(r) xe")) ||
+                            lowerName.contains(QStringLiteral("iris xe")) ||
+                            lowerName.contains(QStringLiteral("vega"));
                         if (desc.VendorId == 0x10DE) {
                             info.isDiscrete = true;
                             info.isIntegrated = false;
-                        } else if (desc.DedicatedVideoMemory >= 2048ULL * 1024 * 1024) {
+                        } else if (!looksLikeIntegratedApu && desc.DedicatedVideoMemory >= 2048ULL * 1024 * 1024) {
                             info.isDiscrete = true;
                             info.isIntegrated = false;
                         } else {
@@ -283,19 +288,19 @@ bool GpuSanityChecker::isHighPerformanceEnforced(const QString& javaPath)
         return false;
     }
 
-    if (queryRegistryPreference(validPath)) {
-        return true;
+    if (!queryRegistryPreference(validPath)) {
+        return false;
     }
 
     QFileInfo fi(validPath);
     QString dir = fi.absolutePath();
     QString siblingName = (fi.fileName().toLower() == "javaw.exe") ? "java.exe" : "javaw.exe";
     QString siblingPath = QDir::toNativeSeparators(dir + QDir::separator() + siblingName);
-    if (QFile::exists(siblingPath) && queryRegistryPreference(siblingPath)) {
-        return true;
+    if (QFile::exists(siblingPath) && !queryRegistryPreference(siblingPath)) {
+        return false;
     }
 
-    return false;
+    return true;
 #else
     Q_UNUSED(javaPath);
     return true;

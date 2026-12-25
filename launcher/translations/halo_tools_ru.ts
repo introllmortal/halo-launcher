@@ -157,6 +157,22 @@
         <source>Old Update Snapshots</source>
         <translation>Старые снимки обновлений</translation>
     </message>
+    <message><source>Failed to remove %1</source><translation>Не удалось удалить %1</translation></message>
+    <message><source>Instance is null.</source><translation>Сборка не выбрана.</translation></message>
+    <message><source>Instance root path is empty.</source><translation>Путь к папке сборки пуст.</translation></message>
+    <message><source>Cannot clean storage while the instance is running.</source><translation>Нельзя очищать файлы, пока сборка запущена.</translation></message>
+</context>
+<context>
+    <name>MSADeviceCodeStep</name>
+    <message><source>Device login code expired. Please try signing in again.</source><translation>Срок действия кода входа истёк. Попробуйте войти снова.</translation></message>
+</context>
+<context>
+    <name>DeltaSyncTask</name>
+    <message><source>Missing staged file: %1</source><translation>Не найден подготовленный файл: %1</translation></message>
+</context>
+<context>
+    <name>SkinManageDialog</name>
+    <message><source>Invalid url</source><translation>Некорректная ссылка</translation></message>
 </context>
 <context>
     <name>ModBisectBanner</name>

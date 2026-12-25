@@ -36,6 +36,11 @@ class CrashAssistantDialog : public QDialog {
                                   QWidget* parent = nullptr);
     ~CrashAssistantDialog() override = default;
 
+    static void showForLogFile(BaseInstance* instance,
+                               const QString& absoluteFilePath,
+                               const QString& displayedText,
+                               QWidget* parent = nullptr);
+
    private slots:
     void onOpenFolder();
     void onUploadLog();
@@ -44,7 +49,10 @@ class CrashAssistantDialog : public QDialog {
 
    private:
     void setupUi();
+    QString resolveHelpfulFile() const;
     QString resolveHelpfulFolder() const;
+    QString confidenceLabel() const;
+    QString buildTechnicalDetailsText() const;
     QString buildReportText() const;
 
     DiagnosisResult m_diagnosis;

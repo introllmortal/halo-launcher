@@ -444,7 +444,7 @@ void InstanceInspector::updateSessionMetrics()
     const QString elapsed = formatSessionElapsed(m_instance->lastTimePlayed());
     m_sessionDurationLabel->setText(tr("Session: %1").arg(elapsed));
 
-    std::optional<qint64> ramBytes;
+    std::optional<qint64> ramBytes = std::nullopt;
     if (auto* launchTask = m_instance->getLaunchTask()) {
         ramBytes = ProcessMemory::queryProcessWorkingSetBytes(launchTask->pid());
     }

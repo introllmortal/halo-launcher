@@ -40,6 +40,7 @@
 #include <QMessageBox>
 
 #include "ui/GuiUtil.h"
+#include "ui/dialogs/CrashAssistantDialog.h"
 #include "ui/themes/ThemeManager.h"
 
 #include <FileSystem.h>
@@ -69,6 +70,7 @@ OtherLogsPage::OtherLogsPage(QString id, QString displayName, QString helpPage, 
         ui->trackLogCheckbox->hide();
     } else {
         m_model = APPLICATION->logModel.get();
+        ui->btnAnalyze->hide();
     }
 
     // set up fonts in the log proxy
@@ -280,6 +282,7 @@ void OtherLogsPage::reload()
         };
         if (file.size() > (1024ll * 1024ll * 12ll)) {
             showTooBig();
+            ui->btnAnalyze->setEnabled(false);
             return;
         }
         MessageLevel last = MessageLevel::Unknown;
@@ -501,6 +504,7 @@ void OtherLogsPage::setControlsEnabled(const bool enabled)
     }
 
     ui->btnReload->setEnabled(enabled);
+    ui->btnAnalyze->setEnabled(enabled && m_instance && !m_currentFile.isEmpty());
     ui->btnCopy->setEnabled(enabled);
     ui->btnPaste->setEnabled(enabled);
     ui->text->setEnabled(enabled);
@@ -552,5 +556,12 @@ void OtherLogsPage::findActivated()
     if (!ui->searchBar->hasFocus()) {
         ui->searchBar->setFocus();
         ui->searchBar->selectAll();
+    }
+}
+
+void OtherLogsPage::on_btnAnalyze_clicked()
+{
+    if (m_instance && !m_currentFile.isEmpty()) {
+        CrashAssistantDialog::showForLogFile(m_instance, FS::PathCombine(m_basePath, m_currentFile), ui->text->toPlainText(), this);
     }
 }

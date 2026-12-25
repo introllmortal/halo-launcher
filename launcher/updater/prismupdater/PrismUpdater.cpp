@@ -337,12 +337,9 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
             m_prsimVersionChannel = "stable";
         }
         auto version_parts = version.split('.');
-        m_prismVersionMajor = version_parts.takeFirst().toInt();
-        m_prismVersionMinor = version_parts.takeFirst().toInt();
-        if (!version_parts.isEmpty())
-            m_prismVersionPatch = version_parts.takeFirst().toInt();
-        else
-            m_prismVersionPatch = 0;
+        m_prismVersionMajor = !version_parts.isEmpty() ? version_parts.takeFirst().toInt() : 0;
+        m_prismVersionMinor = !version_parts.isEmpty() ? version_parts.takeFirst().toInt() : 0;
+        m_prismVersionPatch = !version_parts.isEmpty() ? version_parts.takeFirst().toInt() : 0;
     }
 
     m_allowPreRelease = parser.isSet("pre-release");
@@ -520,7 +517,7 @@ void PrismUpdaterApp::moveAndFinishUpdate(QDir target)
 
     if (file_list.isEmpty()) {
         logUpdate(tr("Manifest empty, making best guess of the directory contents of %1").arg(m_rootPath));
-        auto entries = target.entryInfoList(QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs);
+        auto entries = app_dir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs);
         for (auto entry : entries) {
             file_list.append(entry.fileName());
         }
@@ -886,9 +883,9 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
         msgBox.setMinimumWidth(460);
         msgBox.adjustSize();
         switch (msgBox.exec()) {
-            case QMessageBox::AcceptRole:
+            case QMessageBox::Ignore:
                 break;
-            case QMessageBox::RejectRole:
+            case QMessageBox::Cancel:
                 [[fallthrough]];
             default:
                 return showFatalErrorMessage(tr("Update Aborted"), tr("The update attempt was aborted"));
@@ -1125,8 +1122,10 @@ void PrismUpdaterApp::loadReleaseList()
     if (github_repo.host() != "github.com")
         return fail("updating from a non github url is not supported");
 
-    auto path_parts = github_repo.path().split('/');
-    path_parts.removeFirst();  // empty segment from leading /
+    auto path_parts = github_repo.path().split('/', Qt::SkipEmptyParts);
+    if (path_parts.size() < 2) {
+        return fail("invalid GitHub repository URL");
+    }
     auto repo_owner = path_parts.takeFirst();
     auto repo_name = path_parts.takeFirst();
     auto api_url = QString("https://api.github.com/repos/%1/%2/releases").arg(repo_owner, repo_name);

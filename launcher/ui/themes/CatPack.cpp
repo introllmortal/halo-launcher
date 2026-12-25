@@ -37,6 +37,7 @@
 #include <QDate>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QRandomGenerator>
@@ -49,16 +50,38 @@ QString BasicCatPack::path() const
     const auto birthday = QDate(now.year(), 10, 18);
     const auto xmas = QDate(now.year(), 12, 25);
     const auto halloween = QDate(now.year(), 10, 31);
+    const auto valentine = QDate(now.year(), 2, 14);
+    const auto spring = QDate(now.year(), 3, 8);
+    const auto space = QDate(now.year(), 4, 12);
 
-    QString cat = QString(":/backgrounds/%1").arg(m_id);
+    const QString base = QStringLiteral(":/backgrounds/%1").arg(m_id);
+    auto pickIfExists = [&](const QLatin1String suffix) -> QString {
+        const QString candidate = base + suffix;
+        return QFile::exists(candidate) ? candidate : base;
+    };
+
     if (std::abs(now.daysTo(xmas)) <= 4) {
-        cat += "-xmas";
-    } else if (now >= birthday && now <= birthday.addDays(2)) {
-        cat += "-bday";
-    } else if (std::abs(now.daysTo(halloween)) <= 3) {
-        cat += "-spooky";
+        return pickIfExists(QLatin1String("-xmas"));
     }
-    return cat;
+    if (now >= birthday && now <= birthday.addDays(2)) {
+        return pickIfExists(QLatin1String("-bday"));
+    }
+    if (std::abs(now.daysTo(halloween)) <= 3) {
+        return pickIfExists(QLatin1String("-spooky"));
+    }
+    if (std::abs(now.daysTo(valentine)) <= 2) {
+        return pickIfExists(QLatin1String("-valentine"));
+    }
+    if (std::abs(now.daysTo(spring)) <= 2) {
+        return pickIfExists(QLatin1String("-spring"));
+    }
+    if (std::abs(now.daysTo(space)) <= 2) {
+        return pickIfExists(QLatin1String("-space"));
+    }
+    if (now.month() == 7 || now.month() == 8) {
+        return pickIfExists(QLatin1String("-summer"));
+    }
+    return base;
 }
 
 JsonCatPack::PartialDate partialDate(QJsonObject date)

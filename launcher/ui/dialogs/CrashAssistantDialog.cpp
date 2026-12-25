@@ -27,15 +27,19 @@
 #include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QStyle>
 #include <QTextEdit>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "BaseInstance.h"
 #include "FileSystem.h"
+#include "diagnostics/CrashEvidenceCollector.h"
+#include "logs/AnonymizeLog.h"
 #include "ui/GuiUtil.h"
 
 CrashAssistantDialog::CrashAssistantDialog(const DiagnosisResult& diagnosis,
@@ -47,17 +51,44 @@ CrashAssistantDialog::CrashAssistantDialog(const DiagnosisResult& diagnosis,
     setupUi();
 }
 
+void CrashAssistantDialog::showForLogFile(BaseInstance* instance,
+                                          const QString& absoluteFilePath,
+                                          const QString& displayedText,
+                                          QWidget* parent)
+{
+    const CrashEvidence evidence = CrashEvidenceCollector::collectFromLogFile(instance, absoluteFilePath, displayedText);
+    const DiagnosisResult diagnosis = CrashAnalyzer::analyze(instance, evidence, -1);
+
+    QString rawText = displayedText;
+    if (rawText.trimmed().isEmpty()) {
+        if (!evidence.crashReport.isEmpty()) {
+            rawText = evidence.crashReport;
+        } else if (!evidence.hsErrReport.isEmpty()) {
+            rawText = evidence.hsErrReport;
+        } else {
+            rawText = evidence.consoleLog;
+        }
+    }
+
+    auto* dlg = new CrashAssistantDialog(diagnosis, instance, rawText, parent);
+    dlg->setWindowFlags(Qt::Window);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
 void CrashAssistantDialog::setupUi()
 {
     setWindowTitle(tr("Halo Crash Assistant"));
-    resize(600, 400);
+    resize(640, 440);
     setMinimumSize(520, 340);
 
     auto* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(16, 16, 16, 16);
     mainLayout->setSpacing(12);
 
-    // 1. Header: Problem title & summary
+    // 1. Header: Problem title & summary (kept clean)
     auto* headerLayout = new QHBoxLayout();
     headerLayout->setSpacing(12);
 
@@ -95,9 +126,10 @@ void CrashAssistantDialog::setupUi()
     // 2. Where & Why card
     if (!m_diagnosis.sourceSummary.isEmpty() || !m_diagnosis.whySummary.isEmpty()) {
         auto* causeFrame = new QFrame(this);
+        causeFrame->setObjectName(QStringLiteral("causeFrame"));
         causeFrame->setFrameShape(QFrame::StyledPanel);
         causeFrame->setStyleSheet(
-            QStringLiteral("QFrame { background-color: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.25); "
+            QStringLiteral("QFrame#causeFrame { background-color: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.25); "
                            "border-radius: 6px; padding: 8px; }"));
         auto* causeLayout = new QVBoxLayout(causeFrame);
         causeLayout->setSpacing(6);
@@ -126,9 +158,10 @@ void CrashAssistantDialog::setupUi()
     // 3. How to fix (calm guidance, no forced action)
     if (!m_diagnosis.solutionText.isEmpty()) {
         auto* guideFrame = new QFrame(this);
+        guideFrame->setObjectName(QStringLiteral("guideFrame"));
         guideFrame->setFrameShape(QFrame::StyledPanel);
         guideFrame->setStyleSheet(
-            QStringLiteral("QFrame { background-color: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.30); "
+            QStringLiteral("QFrame#guideFrame { background-color: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.30); "
                            "border-radius: 6px; padding: 8px; }"));
         auto* guideLayout = new QVBoxLayout(guideFrame);
         guideLayout->setSpacing(4);
@@ -147,8 +180,9 @@ void CrashAssistantDialog::setupUi()
         mainLayout->addWidget(guideFrame);
     }
 
-    // 4. Collapsible Technical Details (collapsed by default)
-    if (!m_diagnosis.technicalDetails.isEmpty()) {
+    // 4. Collapsible Technical Details (includes confidence, source file & environment inside details only)
+    const QString techText = buildTechnicalDetailsText();
+    if (!techText.isEmpty()) {
         m_btnDetailsToggle = new QPushButton(tr("Show Technical Details"), this);
         m_btnDetailsToggle->setCheckable(true);
         m_btnDetailsToggle->setChecked(false);
@@ -160,8 +194,9 @@ void CrashAssistantDialog::setupUi()
         m_techEdit = new QTextEdit(this);
         m_techEdit->setReadOnly(true);
         m_techEdit->setFontFamily(QStringLiteral("Consolas"));
-        m_techEdit->setPlainText(m_diagnosis.technicalDetails);
-        m_techEdit->setMaximumHeight(120);
+        m_techEdit->setPlainText(techText);
+        m_techEdit->setMinimumHeight(130);
+        m_techEdit->setMaximumHeight(220);
         m_techEdit->setVisible(false);
         mainLayout->addWidget(m_techEdit);
     }
@@ -176,8 +211,20 @@ void CrashAssistantDialog::setupUi()
     connect(m_btnCopy, &QPushButton::clicked, this, &CrashAssistantDialog::onCopyDetails);
     buttonLayout->addWidget(m_btnCopy);
 
-    m_btnOpenFolder = new QPushButton(tr("Open Folder"), this);
-    m_btnOpenFolder->setEnabled(!resolveHelpfulFolder().isEmpty());
+    QString folderLabel = tr("Open Folder");
+    const QFileInfo configInfo(m_diagnosis.offendingConfigPath);
+    const QFileInfo modInfo(m_diagnosis.offendingModPath);
+    const QFileInfo evidenceInfo(m_diagnosis.evidenceFilePath);
+    if (!m_diagnosis.offendingConfigPath.isEmpty() && configInfo.exists() && configInfo.isFile()) {
+        folderLabel = tr("Reveal Config File");
+    } else if (!m_diagnosis.offendingModPath.isEmpty() && modInfo.exists() && modInfo.isFile()) {
+        folderLabel = tr("Reveal Mod File");
+    } else if (!m_diagnosis.evidenceFilePath.isEmpty() && evidenceInfo.exists() && evidenceInfo.isFile()) {
+        folderLabel = tr("Reveal Crash Report");
+    }
+
+    m_btnOpenFolder = new QPushButton(folderLabel, this);
+    m_btnOpenFolder->setEnabled(!resolveHelpfulFile().isEmpty() || !resolveHelpfulFolder().isEmpty());
     connect(m_btnOpenFolder, &QPushButton::clicked, this, &CrashAssistantDialog::onOpenFolder);
     buttonLayout->addWidget(m_btnOpenFolder);
 
@@ -195,16 +242,25 @@ void CrashAssistantDialog::setupUi()
     mainLayout->addLayout(buttonLayout);
 }
 
-QString CrashAssistantDialog::resolveHelpfulFolder() const
+QString CrashAssistantDialog::resolveHelpfulFile() const
 {
-    if (!m_diagnosis.offendingConfigPath.isEmpty()) {
-        const QString dir = QFileInfo(m_diagnosis.offendingConfigPath).absolutePath();
-        if (QDir(dir).exists()) {
-            return dir;
+    for (const QString& candidate : { m_diagnosis.offendingConfigPath, m_diagnosis.offendingModPath, m_diagnosis.evidenceFilePath }) {
+        if (candidate.isEmpty()) {
+            continue;
+        }
+        const QFileInfo info(candidate);
+        if (info.exists() && info.isFile() && !info.isSymLink()) {
+            return info.absoluteFilePath();
         }
     }
-    if (!m_diagnosis.offendingModPath.isEmpty()) {
-        const QString dir = QFileInfo(m_diagnosis.offendingModPath).absolutePath();
+    return {};
+}
+
+QString CrashAssistantDialog::resolveHelpfulFolder() const
+{
+    const QString targetFile = resolveHelpfulFile();
+    if (!targetFile.isEmpty()) {
+        const QString dir = QFileInfo(targetFile).absolutePath();
         if (QDir(dir).exists()) {
             return dir;
         }
@@ -232,6 +288,14 @@ QString CrashAssistantDialog::resolveHelpfulFolder() const
 
 void CrashAssistantDialog::onOpenFolder()
 {
+#ifdef Q_OS_WIN
+    const QString targetFile = resolveHelpfulFile();
+    if (!targetFile.isEmpty() &&
+        QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                { QStringLiteral("/select,") + QDir::toNativeSeparators(targetFile) })) {
+        return;
+    }
+#endif
     const QString dir = resolveHelpfulFolder();
     if (dir.isEmpty()) {
         return;
@@ -247,6 +311,44 @@ void CrashAssistantDialog::onToggleTechnicalDetails(bool expanded)
     if (m_btnDetailsToggle) {
         m_btnDetailsToggle->setText(expanded ? tr("Hide Technical Details") : tr("Show Technical Details"));
     }
+    if (expanded) {
+        const int targetHeight = (std::min)(720, (std::max)(height(), sizeHint().height()));
+        resize(width(), targetHeight);
+    }
+}
+
+QString CrashAssistantDialog::confidenceLabel() const
+{
+    switch (m_diagnosis.confidence) {
+        case DiagnosisConfidence::High:
+            return tr("High");
+        case DiagnosisConfidence::Medium:
+            return tr("Medium");
+        case DiagnosisConfidence::Low:
+            return tr("Low");
+    }
+    return tr("Low");
+}
+
+QString CrashAssistantDialog::buildTechnicalDetailsText() const
+{
+    QStringList lines;
+    lines.append(tr("Confidence: %1").arg(confidenceLabel()));
+    if (!m_diagnosis.evidenceFilePath.isEmpty()) {
+        lines.append(tr("Source file: %1").arg(QFileInfo(m_diagnosis.evidenceFilePath).fileName()));
+    }
+    if (!m_diagnosis.environmentSummary.isEmpty()) {
+        lines.append(tr("Environment: %1").arg(m_diagnosis.environmentSummary));
+    }
+    if (!m_diagnosis.technicalDetails.isEmpty()) {
+        if (!lines.isEmpty()) {
+            lines.append(QString());
+        }
+        lines.append(m_diagnosis.technicalDetails);
+    }
+    QString text = lines.join(QLatin1Char('\n'));
+    anonymizeLog(text);
+    return text;
 }
 
 QString CrashAssistantDialog::buildReportText() const
@@ -266,10 +368,13 @@ QString CrashAssistantDialog::buildReportText() const
     if (!m_diagnosis.solutionText.isEmpty()) {
         lines.append(QStringLiteral("How to fix: %1").arg(m_diagnosis.solutionText));
     }
-    if (!m_diagnosis.technicalDetails.isEmpty()) {
-        lines.append(QStringLiteral("Technical Details:\n%1").arg(m_diagnosis.technicalDetails));
+    const QString techText = buildTechnicalDetailsText();
+    if (!techText.isEmpty()) {
+        lines.append(QStringLiteral("Technical Details:\n%1").arg(techText));
     }
-    return lines.join(QStringLiteral("\n\n"));
+    QString report = lines.join(QStringLiteral("\n\n"));
+    anonymizeLog(report);
+    return report;
 }
 
 void CrashAssistantDialog::onUploadLog()

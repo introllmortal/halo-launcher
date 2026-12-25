@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <algorithm>
 
 #include "BaseInstance.h"
 #include "FileSystem.h"
@@ -40,13 +41,109 @@ QString extractCrashReportDescription(const QString& text)
     const auto match = descPattern.match(text);
     return match.hasMatch() ? match.captured(1).trimmed() : QString();
 }
+
+bool isIgnoredFrameworkClass(const QString& fullClass)
+{
+    static const char* kIgnoredPrefixes[] = {
+        "java.",
+        "javax.",
+        "sun.",
+        "jdk.",
+        "net.minecraft.",
+        "com.mojang.",
+        "org.spongepowered.asm.",
+        "cpw.mods.",
+        "net.neoforged.",
+        "net.minecraftforge.",
+        "net.fabricmc.",
+        "org.quiltmc.",
+        "org.lwjgl.",
+        "io.netty.",
+        "org.apache.",
+        "org.slf4j.",
+        "com.google.",
+        "it.unimi.dsi.",
+        "org.joml.",
+        "io.github.llamalad7.mixinextras.",
+        "com.llamalad7.",
+        "com.electronwill.nightconfig.",
+        "kotlin.",
+        "scala.",
+    };
+    for (const char* prefix : kIgnoredPrefixes) {
+        if (fullClass.startsWith(QLatin1String(prefix))) {
+            return true;
+        }
+    }
+    return false;
+}
 }  // namespace
+
+QString CrashAnalyzer::extractRelevantTechnicalExcerpt(const QString& primaryText, const QString& fallbackText, int maxLines)
+{
+    const QString& sourceText = !primaryText.trimmed().isEmpty() ? primaryText : fallbackText;
+    if (sourceText.trimmed().isEmpty() || maxLines <= 0) {
+        return {};
+    }
+
+    const QStringList lines = sourceText.split(QLatin1Char('\n'));
+    const qsizetype total = lines.size();
+
+    qsizetype anchor = -1;
+    for (qsizetype i = 0; i < total; ++i) {
+        if (lines.at(i).contains(QStringLiteral("# Problematic frame:"), Qt::CaseInsensitive)) {
+            anchor = std::max<qsizetype>(0, i - 2);
+            break;
+        }
+    }
+    if (anchor == -1) {
+        for (qsizetype i = 0; i < total; ++i) {
+            if (lines.at(i).contains(QStringLiteral("-- Entity being ticked --"), Qt::CaseInsensitive) ||
+                lines.at(i).contains(QStringLiteral("-- Block entity being ticked --"), Qt::CaseInsensitive)) {
+                anchor = i;
+                break;
+            }
+        }
+    }
+    if (anchor == -1) {
+        for (qsizetype i = total - 1; i >= 0; --i) {
+            if (lines.at(i).contains(QStringLiteral("Caused by:"), Qt::CaseInsensitive)) {
+                anchor = std::max<qsizetype>(0, i - 1);
+                break;
+            }
+        }
+    }
+    if (anchor == -1) {
+        for (qsizetype i = 0; i < total; ++i) {
+            if (lines.at(i).contains(QStringLiteral("Description:"), Qt::CaseInsensitive) ||
+                lines.at(i).contains(QStringLiteral("Exception in thread "), Qt::CaseInsensitive)) {
+                anchor = i;
+                break;
+            }
+        }
+    }
+
+    QStringList slice;
+    if (anchor != -1) {
+        const qsizetype count = std::min<qsizetype>(maxLines, total - anchor);
+        slice = lines.mid(anchor, count);
+    } else {
+        const qsizetype startIdx = std::max<qsizetype>(0, total - maxLines);
+        slice = lines.mid(startIdx);
+    }
+
+    while (!slice.isEmpty() && slice.last().trimmed().isEmpty()) {
+        slice.removeLast();
+    }
+    return slice.join(QLatin1Char('\n'));
+}
 
 DiagnosisResult CrashAnalyzer::createFallbackDiagnosis(const QString& fullText, const QString& crashReport, int exitCode)
 {
-    DiagnosisResult res;
-    res.category = CrashCategory::Unknown;
-    res.fixAction = RecommendedFix::UploadLog;
+    DiagnosisResult diagnosis;
+    diagnosis.category = CrashCategory::Unknown;
+    diagnosis.confidence = DiagnosisConfidence::Low;
+    diagnosis.fixAction = RecommendedFix::UploadLog;
 
     QString rootCause;
     int lastCausedByIdx = -1;
@@ -76,50 +173,50 @@ DiagnosisResult CrashAnalyzer::createFallbackDiagnosis(const QString& fullText, 
     const bool isNativeStackOverrun = (exitCode == -1073740791);
 
     if (isNativeStackOverrun && !isBinaryCompat && !isTickingCrash && rootCause.isEmpty()) {
-        res.title = crashTr("Native Crash (0xC0000409)");
-        res.sourceSummary = crashTr("Graphics driver, overlay, or native library crash (exit code %1)").arg(exitCode);
-        res.whySummary = crashTr(
+        diagnosis.title = crashTr("Native Crash (0xC0000409)");
+        diagnosis.sourceSummary = crashTr("Graphics driver, overlay, or native library crash (exit code %1)").arg(exitCode);
+        diagnosis.whySummary = crashTr(
             "Windows closed the game with STATUS_STACK_BUFFER_OVERRUN (0xC0000409). This is usually caused by a graphics driver issue, "
             "an overlay (Discord, MSI Afterburner, RivaTuner), or a native library, not out-of-memory.");
-        res.solutionText = crashTr(
+        diagnosis.solutionText = crashTr(
             "Update or reinstall your GPU driver, disable overlays (Discord, MSI Afterburner, GeForce Experience), and inspect Technical "
             "Details or share the log via mclo.gs.");
     } else {
-        res.title = crashTr("Unexpected Game Crash");
+        diagnosis.title = crashTr("Unexpected Game Crash");
         if (!stackMod.isEmpty()) {
-            res.sourceSummary = crashTr("Suspected component from stack trace: %1 (exit code %2)").arg(stackMod).arg(exitCode);
+            diagnosis.sourceSummary = crashTr("Suspected component from stack trace: %1 (exit code %2)").arg(stackMod).arg(exitCode);
         } else if (!reportDesc.isEmpty()) {
-            res.sourceSummary = crashTr("Crash stage: %1 (exit code %2)").arg(reportDesc).arg(exitCode);
+            diagnosis.sourceSummary = crashTr("Crash stage: %1 (exit code %2)").arg(reportDesc).arg(exitCode);
         } else {
-            res.sourceSummary = crashTr("Exact source could not be isolated automatically (exit code %1)").arg(exitCode);
+            diagnosis.sourceSummary = crashTr("Exact source could not be isolated automatically (exit code %1)").arg(exitCode);
         }
 
         if (isBinaryCompat) {
-            res.whySummary =
+            diagnosis.whySummary =
                 crashTr("A mod called a method or class that does not exist in the installed version of Minecraft, loader, or a library mod.");
-            res.solutionText = crashTr(
+            diagnosis.solutionText = crashTr(
                 "Check that recently added or updated mods match your exact Minecraft and mod loader version, and inspect Technical "
                 "Details for the missing class/method.");
         } else if (isTickingCrash) {
-            res.whySummary = crashTr("An entity or block in the loaded world caused an error during a game tick (%1).").arg(reportDesc);
-            res.solutionText = crashTr(
+            diagnosis.whySummary = crashTr("An entity or block in the loaded world caused an error during a game tick (%1).").arg(reportDesc);
+            diagnosis.solutionText = crashTr(
                 "Check Technical Details for the coordinates or entity name, try loading a world backup, or check recently updated "
                 "world/mob mods.");
         } else if (!rootCause.isEmpty()) {
-            res.whySummary = crashTr("The deepest error reported in the log was: %1").arg(rootCause);
-            res.solutionText = crashTr(
+            diagnosis.whySummary = crashTr("The deepest error reported in the log was: %1").arg(rootCause);
+            diagnosis.solutionText = crashTr(
                 "Inspect Technical Details, check recently changed mods or configs, or share the full log via mclo.gs to ask for help.");
         } else {
-            res.whySummary = crashTr("The game process stopped unexpectedly without a recognized error signature in the log.");
-            res.solutionText =
+            diagnosis.whySummary = crashTr("The game process stopped unexpectedly without a recognized error signature in the log.");
+            diagnosis.solutionText =
                 crashTr("Check the full log in the instance folder (logs/latest.log or crash-reports/) or share it via mclo.gs.");
         }
     }
 
-    res.description = !rootCause.isEmpty()
-                          ? crashTr("Minecraft closed unexpectedly (exit code %1).").arg(exitCode)
-                          : crashTr("Minecraft terminated unexpectedly with exit code %1.").arg(exitCode);
-    res.actionButtonText = crashTr("Upload Log to mclo.gs");
+    diagnosis.description = !rootCause.isEmpty()
+                                ? crashTr("Minecraft closed unexpectedly (exit code %1).").arg(exitCode)
+                                : crashTr("Minecraft terminated unexpectedly with exit code %1.").arg(exitCode);
+    diagnosis.actionButtonText = crashTr("Upload Log to mclo.gs");
 
     QStringList details;
     if (!reportDesc.isEmpty()) {
@@ -128,11 +225,14 @@ DiagnosisResult CrashAnalyzer::createFallbackDiagnosis(const QString& fullText, 
     if (!rootCause.isEmpty()) {
         details.append(rootCause);
     }
-    if (details.isEmpty()) {
+    const QString excerpt = extractRelevantTechnicalExcerpt(!crashReport.isEmpty() ? crashReport : fullText, fullText, 18);
+    if (!excerpt.isEmpty()) {
+        details.append(excerpt);
+    } else if (details.isEmpty()) {
         details.append(QStringLiteral("Process exited with code %1").arg(exitCode));
     }
-    res.technicalDetails = details.join(QLatin1Char('\n'));
-    return res;
+    diagnosis.technicalDetails = details.join(QLatin1Char('\n'));
+    return diagnosis;
 }
 
 QString CrashAnalyzer::extractModIdentifierFromStackTrace(const QString& fullText)
@@ -155,18 +255,12 @@ QString CrashAnalyzer::extractModIdentifierFromStackTrace(const QString& fullTex
     auto iter = stackFramePattern.globalMatch(textSlice);
 
     while (iter.hasNext()) {
-        const auto m = iter.next();
-        const QString modId = m.captured(1);
-        const QString fullClass = m.captured(2);
-        const QString jarName = m.captured(4);
+        const auto match = iter.next();
+        const QString modId = match.captured(1);
+        const QString fullClass = match.captured(2);
+        const QString jarName = match.captured(4);
 
-        if (fullClass.startsWith(QLatin1String("java.")) || fullClass.startsWith(QLatin1String("javax.")) ||
-            fullClass.startsWith(QLatin1String("sun.")) || fullClass.startsWith(QLatin1String("jdk.")) ||
-            fullClass.startsWith(QLatin1String("net.minecraft.")) || fullClass.startsWith(QLatin1String("com.mojang.")) ||
-            fullClass.startsWith(QLatin1String("org.spongepowered.asm.")) || fullClass.startsWith(QLatin1String("cpw.mods.")) ||
-            fullClass.startsWith(QLatin1String("net.neoforged.")) || fullClass.startsWith(QLatin1String("net.minecraftforge.")) ||
-            fullClass.startsWith(QLatin1String("org.lwjgl.")) || fullClass.startsWith(QLatin1String("io.netty.")) ||
-            fullClass.startsWith(QLatin1String("org.apache.logging.")) || fullClass.startsWith(QLatin1String("org.slf4j."))) {
+        if (isIgnoredFrameworkClass(fullClass)) {
             continue;
         }
 
@@ -277,9 +371,11 @@ QString CrashAnalyzer::findModPathByName(BaseInstance* instance, const QString& 
                 return dir.absoluteFilePath(file);
             }
         }
-        for (const auto& file : files) {
-            if (file.contains(cleanQuery, Qt::CaseInsensitive)) {
-                return dir.absoluteFilePath(file);
+        if (cleanQuery.length() >= 3) {
+            for (const auto& file : files) {
+                if (file.contains(cleanQuery, Qt::CaseInsensitive)) {
+                    return dir.absoluteFilePath(file);
+                }
             }
         }
         QString cleanQ = cleanQuery;

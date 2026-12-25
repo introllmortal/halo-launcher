@@ -92,5 +92,6 @@ PackProfile inspectInstance(const MinecraftInstance* instance);
 SmartTuningResult computeSmartTuning(const HardwareProfile& hw, const PackProfile& pack);
 QString presetDisplayName(QualityPreset preset);
 QString formatHardwareSummary(const HardwareProfile& hw);
+QString formatTuningSummary(const HardwareProfile& hw, const PackProfile& pack, const SmartTuningResult& tuned);
 
 }  // namespace GameGraphicsAdvisor

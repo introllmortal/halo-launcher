@@ -53,5 +53,14 @@
     <message><source>The graphics driver or OpenGL layer encountered a fatal error (%1).</source><translation>Драйвер видеокарты или подсистема OpenGL вернули критическую ошибку (%1).</translation></message>
     <message><source>Minecraft crashed due to a graphics driver or OpenGL error.</source><translation>Minecraft вылетел из-за ошибки графического драйвера или OpenGL.</translation></message>
     <message><source>Update your graphics card drivers, check that your GPU supports OpenGL 4.5+, and test without shaders.</source><translation>Обновите драйверы видеокарты, убедитесь в поддержке OpenGL 4.5+ и проверьте запуск без шейдеров.</translation></message>
+    <message><source>Wrong Mod Loader or Game Version</source><translation>Мод от другого загрузчика или версии игры</translation></message>
+    <message><source>Mod &apos;%1&apos; -&gt; requires %2 %3</source><translation>Мод «%1» → требует %2 %3</translation></message>
+    <message><source>Mod &apos;%1&apos; -&gt; requires %2</source><translation>Мод «%1» → требует %2</translation></message>
+    <message><source>Mod &apos;%1&apos; was built for a different Minecraft version or mod loader (%2) than this instance uses.</source><translation>Мод «%1» собран под другую версию Minecraft или загрузчик (%2), чем используется в этой сборке.</translation></message>
+    <message><source>Mod &apos;%1&apos; is incompatible with this instance&apos;s Minecraft or loader version.</source><translation>Мод «%1» несовместим с версией Minecraft или загрузчика в этой сборке.</translation></message>
+    <message><source>Replace &apos;%1&apos; with a build matching your Minecraft and loader version, or disable it in the Mods tab.</source><translation>Замените «%1» на версию под ваш Minecraft и загрузчик или отключите мод во вкладке «Моды».</translation></message>
+    <message><source>Mixin patch from mod: %1 (target: %2)</source><translation>Mixin-патч из мода: %1 (цель: %2)</translation></message>
+    <message><source>Client-only mod loaded on %1: %2</source><translation>Клиентский мод загружен в среде %1: %2</translation></message>
+    <message><source>A mod tried to load client rendering/UI classes in an unsupported environment (%1). This usually happens when a client-only mod is installed on a dedicated server.</source><translation>Мод попытался загрузить клиентские классы графики или интерфейса в неподдерживаемой среде (%1). Обычно это происходит при установке клиентского мода на выделенный сервер.</translation></message>
 </context>
 </TS>

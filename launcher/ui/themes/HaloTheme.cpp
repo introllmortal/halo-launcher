@@ -107,9 +107,15 @@ bool HaloTheme::hasStyleSheet()
 QString HaloTheme::appStyleSheet()
 {
     ensureHaloResources();
-    QFile file(QStringLiteral(":/halo/halo.qss"));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return {};
+    QString sheet;
+    for (const char* path : { ":/halo/halo.qss", ":/halo/halo_components.qss" }) {
+        QFile file{ QLatin1String(path) };
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            if (!sheet.isEmpty()) {
+                sheet.append(QLatin1Char('\n'));
+            }
+            sheet.append(QString::fromUtf8(file.readAll()));
+        }
     }
-    return QString::fromUtf8(file.readAll());
+    return sheet;
 }

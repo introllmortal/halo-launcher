@@ -63,6 +63,7 @@
 #include "ui/dialogs/ChooseOfflineNameDialog.h"
 #include "ui/dialogs/ElyLoginDialog.h"
 #include "diagnostics/CrashAnalyzer.h"
+#include "diagnostics/CrashEvidenceCollector.h"
 #include "diagnostics/LaunchPreflightCheck.h"
 #include "ui/dialogs/CrashAssistantDialog.h"
 #include "ui/dialogs/LaunchPreflightDialog.h"
@@ -189,10 +190,12 @@ LaunchDecision LaunchController::decideLaunchMode()
         // TODO: meaning currentTask can't complete and become null while this code is running
         // TODO: this code will produce a race condition when tasks become fully async
         auto task = accountToCheck->currentTask();
-        progDialog.execWithTask(task.get());
+        if (task) {
+            progDialog.execWithTask(task.get());
 
-        if (task->getState() == State::AbortedByUser) {
-            return LaunchDecision::Abort;
+            if (task->getState() == State::AbortedByUser) {
+                return LaunchDecision::Abort;
+            }
         }
 
         state = accountToCheck->accountState();
@@ -259,7 +262,7 @@ QString LaunchController::askOfflineName(const QString& playerName, bool* ok)
             message = tr("Choose your demo mode player name");
             break;
         case LaunchMode::Offline:
-            if (m_wantedLaunchMode == LaunchMode::Normal) {
+            if (m_wantedLaunchMode == LaunchMode::Normal && m_accountToUse && m_accountToUse->accountData()) {
                 auto netErr = m_accountToUse->accountData()->networkError;
                 if (Net::isServerError(netErr)) {
                     title = tr("Auth servers offline");
@@ -557,48 +560,31 @@ void LaunchController::onFailed(QString reason)
         return;
     }
 
+    if (!m_instance) {
+        emitFailed(std::move(reason));
+        return;
+    }
+
     if (m_instance->settings()->get("ShowConsoleOnError").toBool()) {
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
 
     if (m_instance->settings()->get("EnableCrashAssistant").toBool()) {
         m_instance->setCrashed(true);
-        QString rawLog;
-        QStringList logLines;
+        QString launcherLogText;
         if (m_launcher && m_launcher->getLogModel()) {
-            rawLog = m_launcher->getLogModel()->toPlainText();
-            logLines = rawLog.split('\n');
+            launcherLogText = m_launcher->getLogModel()->toPlainText();
         }
 
-        if (logLines.isEmpty()) {
-            QFile latestLogFile(FS::PathCombine(m_instance->gameRoot(), "logs", "latest.log"));
-            if (latestLogFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                rawLog = QString::fromUtf8(latestLogFile.readAll());
-                logLines = rawLog.split('\n');
-            }
-        }
+        const qint64 launchTime = m_launchStartTime > 0 ? m_launchStartTime : m_instance->lastLaunch();
+        const CrashEvidence evidence = CrashEvidenceCollector::collectForLaunchFailure(m_instance, launcherLogText, launchTime);
+        const int exitCode = m_launcher ? m_launcher->exitCode() : -1;
+        const auto diagnosis = CrashAnalyzer::analyze(m_instance, evidence, exitCode);
 
-        QString latestCrashReport;
-        QString crashReportsDir = FS::PathCombine(m_instance->gameRoot(), "crash-reports");
-        QDir dir(crashReportsDir);
-        if (dir.exists()) {
-            auto reports = dir.entryInfoList({ "crash-*.txt" }, QDir::Files, QDir::Time);
-            if (!reports.isEmpty()) {
-                const auto& latestInfo = reports.first();
-                qint64 now = QDateTime::currentMSecsSinceEpoch();
-                qint64 launchTime = m_launchStartTime > 0 ? m_launchStartTime : m_instance->lastLaunch();
-                qint64 reportTime = latestInfo.lastModified().toMSecsSinceEpoch();
-                if ((launchTime > 0 && reportTime >= launchTime - 10000) || (reportTime >= now - 120000)) {
-                    QFile file(latestInfo.absoluteFilePath());
-                    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                        latestCrashReport = QString::fromUtf8(file.readAll());
-                    }
-                }
-            }
+        QString rawLog = evidence.consoleLog;
+        if (rawLog.trimmed().isEmpty()) {
+            rawLog = !evidence.crashReport.isEmpty() ? evidence.crashReport : evidence.hsErrReport;
         }
-
-        int exitCode = m_launcher ? m_launcher->exitCode() : -1;
-        auto diagnosis = CrashAnalyzer::analyze(m_instance, logLines, latestCrashReport, exitCode);
         auto* dlg = new CrashAssistantDialog(diagnosis, m_instance, rawLog, m_parentWidget);
         dlg->setWindowFlags(Qt::Window);
         dlg->setAttribute(Qt::WA_DeleteOnClose);

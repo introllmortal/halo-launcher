@@ -224,8 +224,12 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr newAccount)
             idx++;
         }
         if (currentDefaultAccount != newDefaultAccount) {
-            emit dataChanged(index(currentDefaultAccountIdx), index(currentDefaultAccountIdx, columnCount(QModelIndex()) - 1));
-            emit dataChanged(index(newDefaultAccountIdx), index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
+            if (currentDefaultAccountIdx >= 0) {
+                emit dataChanged(index(currentDefaultAccountIdx), index(currentDefaultAccountIdx, columnCount(QModelIndex()) - 1));
+            }
+            if (newDefaultAccountIdx >= 0) {
+                emit dataChanged(index(newDefaultAccountIdx), index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
+            }
             m_defaultAccount = newDefaultAccount;
             onDefaultAccountChanged();
         }
@@ -310,7 +314,7 @@ QVariant AccountList::data(const QModelIndex& index, int role) const
     if (!index.isValid())
         return QVariant();
 
-    if (index.row() > count())
+    if (index.row() < 0 || index.row() >= count())
         return QVariant();
 
     MinecraftAccountPtr account = at(index.row());

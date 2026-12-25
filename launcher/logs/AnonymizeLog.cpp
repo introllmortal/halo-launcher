@@ -44,10 +44,13 @@ struct RegReplace {
 };
 
 static const QVector<RegReplace> anonymizeRules = {
-    RegReplace(QRegularExpression(QStringLiteral("([A-Za-z]:\\\\Users\\\\)[^\\\\\\r\\n]+\\\\"), QRegularExpression::CaseInsensitiveOption),
-               QStringLiteral("\\1********\\")),  // windows on any drive
-    RegReplace(QRegularExpression(QStringLiteral("([A-Za-z]:\\/Users\\/)[^\\/\\r\\n]+\\/"), QRegularExpression::CaseInsensitiveOption),
-               QStringLiteral("\\1********/")),  // windows forward slashes on any drive
+    RegReplace(QRegularExpression(QStringLiteral("([A-Za-z]:\\\\Users\\\\)[^\\\\\\r\\n\\s\"']+"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1********")),  // windows on any drive (with or without trailing slash)
+    RegReplace(QRegularExpression(QStringLiteral("([A-Za-z]:\\/Users\\/)[^\\/\\r\\n\\s\"']+"), QRegularExpression::CaseInsensitiveOption),
+               QStringLiteral("\\1********")),  // windows forward slashes on any drive (with or without trailing slash)
+    RegReplace(QRegularExpression(QStringLiteral("^(USERNAME|USERPROFILE|COMPUTERNAME)=[^\\r\\n]+"),
+                                  QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption),
+               QStringLiteral("\\1=********")),  // hs_err env vars
     RegReplace(QRegularExpression(QStringLiteral("(?<!\\w)\\/home\\/[^\\/\\r\\n]+\\/"), QRegularExpression::CaseInsensitiveOption),
                QStringLiteral("/home/********/")),  // linux
     RegReplace(QRegularExpression(QStringLiteral("(?<!\\w)\\/Users\\/[^\\/\\r\\n]+\\/"), QRegularExpression::CaseInsensitiveOption),

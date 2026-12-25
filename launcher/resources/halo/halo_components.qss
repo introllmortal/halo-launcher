@@ -1,0 +1,118 @@
+/* Halo Launcher - Component Styles (Linear Minimal) */
+
+QScrollArea#inspectorDetailsScroll {
+    background: transparent;
+    border: none;
+}
+QScrollArea#inspectorDetailsScroll > QWidget > QWidget {
+    background: transparent;
+}
+QScrollArea#inspectorDetailsScroll QScrollBar:vertical {
+    width: 6px;
+    background: transparent;
+    margin: 4px 1px 4px 0px;
+}
+QScrollArea#inspectorDetailsScroll QScrollBar::handle:vertical {
+    background: #2b354d;
+    border-radius: 3px;
+    min-height: 24px;
+}
+QScrollArea#inspectorDetailsScroll QScrollBar::handle:vertical:hover {
+    background: #3d4c6e;
+}
+QScrollArea#inspectorDetailsScroll QScrollBar::add-line:vertical,
+QScrollArea#inspectorDetailsScroll QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+#serverStatusCard {
+    background-color: #141926;
+    border: 1px solid #232b3e;
+    border-radius: 9px;
+}
+#serverCardTitle {
+    color: #f1f5f9;
+    font-weight: 600;
+    font-size: 12px;
+}
+#serverCardMotd {
+    color: #94a3b8;
+    font-size: 11px;
+}
+#serverCardPingBadge {
+    color: #e2e8f0;
+    background-color: #1b2234;
+    border: 1px solid #232b3e;
+    border-radius: 5px;
+    padding: 2px 5px;
+    font-size: 10px;
+    font-weight: 600;
+}
+#serverCardPlayersLabel {
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+}
+#serverCardIpButton {
+    color: #7dd3fc;
+    background: transparent;
+    border: none;
+    padding: 0px;
+    font-size: 11px;
+    text-align: right;
+}
+#serverCardIpButton:hover {
+    color: #bae6fd;
+    text-decoration: underline;
+}
+#serverCardSwitchBtn,
+#serverCardRefreshBtn {
+    background-color: #1b2234;
+    color: #cbd5e1;
+    border: 1px solid #2b354d;
+    border-radius: 6px;
+    font-size: 11px;
+    min-height: 20px;
+}
+#serverCardSwitchBtn:hover,
+#serverCardRefreshBtn:hover {
+    background-color: #232c45;
+    border-color: #38bdf8;
+    color: #f8fafc;
+}
+#serverCardCapacityBar {
+    background-color: #1b2234;
+    border: none;
+    border-radius: 2px;
+}
+#serverCardCapacityBar::chunk {
+    border-radius: 2px;
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0ea5e9, stop:1 #38bdf8);
+}
+#serverCardPlayerChip {
+    color: #cbd5e1;
+    background-color: #1b2234;
+    border: 1px solid #232b3e;
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 10px;
+}
+#serverCardJoinButton {
+    background-color: #0284c7;
+    color: #f8fafc;
+    border: 1px solid #38bdf8;
+    border-radius: 7px;
+    padding: 5px 10px;
+    min-height: 28px;
+    font-size: 12px;
+    font-weight: 600;
+}
+#serverCardJoinButton:hover {
+    background-color: #0ea5e9;
+    border-color: #7dd3fc;
+}
+#serverCardJoinButton:disabled {
+    background-color: #1b2234;
+    border-color: #232b3e;
+    color: #64748b;
+}

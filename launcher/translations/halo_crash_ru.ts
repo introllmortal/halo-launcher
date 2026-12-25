@@ -62,6 +62,15 @@
     <message><source>Hide Technical Details</source><translation>Скрыть технические детали</translation></message>
     <message><source>Copy Report</source><translation>Копировать отчёт</translation></message>
     <message><source>Open Folder</source><translation>Открыть папку</translation></message>
+    <message><source>Reveal Config File</source><translation>Показать файл конфига</translation></message>
+    <message><source>Reveal Mod File</source><translation>Показать файл мода</translation></message>
+    <message><source>Reveal Crash Report</source><translation>Показать отчёт о сбое</translation></message>
+    <message><source>High</source><translation>высокая</translation></message>
+    <message><source>Medium</source><translation>средняя</translation></message>
+    <message><source>Low</source><translation>ориентировочно</translation></message>
+    <message><source>Confidence: %1</source><translation>Точность: %1</translation></message>
+    <message><source>Source file: %1</source><translation>Файл-источник: %1</translation></message>
+    <message><source>Environment: %1</source><translation>Окружение: %1</translation></message>
     <message><source>Share Log (mclo.gs)</source><translation>Поделиться логом (mclo.gs)</translation></message>
     <message><source>Close</source><translation>Закрыть</translation></message>
     <message><source>Empty Log</source><translation>Пустой лог</translation></message>
@@ -71,6 +80,11 @@
     <message><source>Link Copied!</source><translation>Ссылка скопирована!</translation></message>
     <message><source>Copied</source><translation>Скопировано</translation></message>
     <message><source>Crash diagnostic report has been copied to your clipboard.</source><translation>Отчёт диагностики сбоя скопирован в буфер обмена.</translation></message>
+</context>
+<context>
+    <name>OtherLogsPage</name>
+    <message><source>Analyze Crash</source><translation>Разобрать краш</translation></message>
+    <message><source>Analyze this log with Halo Crash Assistant</source><translation>Разобрать этот лог в Помощнике по сбоям Halo</translation></message>
 </context>
 <context>
     <name>MainWindow</name>

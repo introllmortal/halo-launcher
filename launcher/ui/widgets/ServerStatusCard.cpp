@@ -32,6 +32,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "ui/widgets/UiAnimations.h"
 
@@ -107,26 +108,6 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     setObjectName(QStringLiteral("serverStatusCard"));
     setAttribute(Qt::WA_StyledBackground, true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-    setStyleSheet(QStringLiteral(
-        "#serverStatusCard {"
-        "  background-color: #161B2A;"
-        "  border: 1px solid #2A344B;"
-        "  border-radius: 10px;"
-        "}"
-        "#serverCardTitle { color: #F1F5F9; font-weight: 600; font-size: 12px; }"
-        "#serverCardMotd { color: #94A3B8; font-size: 11px; }"
-        "#serverCardPingBadge { color: #E2E8F0; background-color: #1E293B; border-radius: 6px; padding: 2px 4px; font-size: 10px; font-weight: 600; }"
-        "#serverCardPlayersLabel { color: #CBD5E1; font-size: 11px; font-weight: 600; }"
-        "#serverCardIpButton { color: #7DD3FC; background: transparent; border: none; padding: 0px; font-size: 11px; text-align: right; }"
-        "#serverCardIpButton:hover { color: #BAE6FD; text-decoration: underline; }"
-        "#serverCardSwitchBtn, #serverCardRefreshBtn { background-color: #1E293B; color: #CBD5E1; border: 1px solid #2D3B55; border-radius: 6px; font-size: 11px; }"
-        "#serverCardSwitchBtn:hover, #serverCardRefreshBtn:hover { background-color: #27354D; color: #F8FAFC; }"
-        "#serverCardCapacityBar { background-color: #1E293B; border: none; border-radius: 2px; }"
-        "#serverCardCapacityBar::chunk { border-radius: 2px; background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #38BDF8, stop:1 #34D399); }"
-        "#serverCardPlayerChip { color: #CBD5E1; background-color: #1E293B; border: 1px solid #2D3B55; border-radius: 5px; padding: 1px 5px; font-size: 10px; }"
-        "#serverCardJoinButton { background-color: #0284C7; color: #F8FAFC; border: none; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 600; }"
-        "#serverCardJoinButton:hover { background-color: #0EA5E9; }"
-        "#serverCardJoinButton:disabled { background-color: #253047; color: #64748B; }"));
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(10, 10, 10, 10);
@@ -360,7 +341,7 @@ void ServerStatusCard::rebuildPlayerChips(const QStringList& playerNames)
     }
 
     const int maxChips = 3;
-    const int shownCount = qMin(maxChips, static_cast<int>(playerNames.size()));
+    const int shownCount = (std::min)(maxChips, static_cast<int>(playerNames.size()));
     for (int index = 0; index < shownCount; ++index) {
         auto* chip = new QLabel(truncateNick(playerNames.at(index)), m_playersStrip);
         chip->setObjectName(QStringLiteral("serverCardPlayerChip"));
@@ -410,7 +391,10 @@ void ServerStatusCard::updateStatusVisuals()
     } else if (m_state == PingState::Offline) {
         dotColor = QStringLiteral("#64748B");
     }
-    m_statusDot->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 4px;").arg(dotColor));
+    if (m_statusDot->property("dotColor").toString() != dotColor) {
+        m_statusDot->setProperty("dotColor", dotColor);
+        m_statusDot->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 4px;").arg(dotColor));
+    }
 
     if (m_state == PingState::Online && m_lastPing.latencyMs >= 0) {
         m_pingBadge->setText(tr("%1 ms").arg(m_lastPing.latencyMs));
@@ -440,7 +424,7 @@ void ServerStatusCard::updateStatusVisuals()
         if (m_lastPing.onlinePlayers >= 0 && m_lastPing.maxPlayers > 0) {
             m_playersLabel->setText(tr("Online: %1 / %2").arg(m_lastPing.onlinePlayers).arg(m_lastPing.maxPlayers));
             m_capacityBar->setRange(0, m_lastPing.maxPlayers);
-            m_capacityBar->setValue(qBound(0, m_lastPing.onlinePlayers, m_lastPing.maxPlayers));
+            m_capacityBar->setValue(std::clamp(m_lastPing.onlinePlayers, 0, m_lastPing.maxPlayers));
             m_capacityBar->setVisible(true);
         } else if (m_lastPing.onlinePlayers >= 0) {
             m_playersLabel->setText(tr("Online: %1").arg(m_lastPing.onlinePlayers));
@@ -456,7 +440,8 @@ void ServerStatusCard::updateStatusVisuals()
         m_ipButton->setText(tr("Copied") + QString::fromUtf8(" \u2713"));
     } else {
         const QString addr = displayServerAddress();
-        m_ipButton->setText(m_ipButton->fontMetrics().elidedText(addr, Qt::ElideRight, 110));
+        const int ipWidthAvail = m_ipButton->width() > 30 ? (m_ipButton->width() - 12) : 110;
+        m_ipButton->setText(m_ipButton->fontMetrics().elidedText(addr, Qt::ElideRight, ipWidthAvail));
     }
 
     updateGeometry();

@@ -89,7 +89,6 @@ SkinManageDialog::SkinManageDialog(QWidget* parent, MinecraftAccountPtr acct)
     contentsWidget->setDragDropMode(QAbstractItemView::DropOnly);
     contentsWidget->setDefaultDropAction(Qt::CopyAction);
 
-    contentsWidget->installEventFilter(this);
     contentsWidget->setModel(&m_list);
 
     connect(contentsWidget, &QAbstractItemView::doubleClicked, this, &SkinManageDialog::activated);
@@ -190,7 +189,7 @@ QPixmap previewCape(QImage capeImage, bool elytra = false)
         auto wing = capeImage.copy(34, 2, 12, 20);
         QImage mirrored = wing.mirrored(true, false);
 
-        QImage combined(wing.width() * 2 + 1, wing.height() + 14, capeImage.format());
+        QImage combined(wing.width() * 2 + 1, wing.height() + 14, QImage::Format_ARGB32_Premultiplied);
         combined.fill(Qt::transparent);
 
         QPainter painter(&combined);
@@ -204,6 +203,9 @@ QPixmap previewCape(QImage capeImage, bool elytra = false)
 
 void SkinManageDialog::setupCapes()
 {
+    if (!m_acct || !m_acct->accountData()) {
+        return;
+    }
     // FIXME: add a model for this, download/refresh the capes on demand
     auto& accountData = *m_acct->accountData();
     int index = 0;
@@ -432,7 +434,12 @@ void SkinManageDialog::on_urlBtn_clicked()
     NetJob::Ptr job{ new NetJob(tr("Download skin"), APPLICATION->network()) };
     job->setAskRetry(false);
 
-    auto path = FS::PathCombine(m_list.getDir(), url.fileName());
+    const QString rawFileName = QFileInfo(url.fileName()).fileName().trimmed();
+    if (rawFileName.isEmpty() || rawFileName == QStringLiteral(".") || rawFileName == QStringLiteral("..")) {
+        CustomMessageBox::selectable(this, tr("Invalid url"), tr("Invalid url"), QMessageBox::Critical)->show();
+        return;
+    }
+    auto path = FS::PathCombine(m_list.getDir(), FS::RemoveInvalidFilenameChars(rawFileName, QLatin1Char('_')));
     job->addNetAction(Net::Download::makeFile(url, path));
     ProgressDialog dlg(this);
     dlg.execWithTask(job.get());
@@ -479,12 +486,12 @@ class WaitTask : public Task {
 
 void SkinManageDialog::on_userBtn_clicked()
 {
-    auto user = m_ui->urlLine->text();
-    if (user.isEmpty()) {
+    const QString user = m_ui->urlLine->text().trimmed();
+    if (user.isEmpty() || user.contains(QLatin1Char('/')) || user.contains(QLatin1Char('\\'))) {
         return;
     }
     MinecraftProfile mcProfile;
-    auto path = FS::PathCombine(m_list.getDir(), user + ".png");
+    auto path = FS::PathCombine(m_list.getDir(), FS::RemoveInvalidFilenameChars(user, QLatin1Char('_')) + ".png");
 
     NetJob::Ptr job{ new NetJob(tr("Download user skin"), APPLICATION->network(), 1) };
     job->setAskRetry(false);
@@ -492,7 +499,8 @@ void SkinManageDialog::on_userBtn_clicked()
     auto uuidLoop = makeShared<WaitTask>();
     auto profileLoop = makeShared<WaitTask>();
 
-    auto [getUUID, uuidOut] = Net::Download::makeByteArray("https://api.minecraftservices.com/minecraft/profile/lookup/name/" + user);
+    auto [getUUID, uuidOut] = Net::Download::makeByteArray(
+        QUrl(QStringLiteral("https://api.minecraftservices.com/minecraft/profile/lookup/name/") + QString::fromUtf8(QUrl::toPercentEncoding(user))));
     auto [getProfile, profileOut] = Net::Download::makeByteArray(QUrl());
     auto downloadSkin = Net::Download::makeFile(QUrl(), path);
 

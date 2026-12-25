@@ -119,8 +119,8 @@ void InstanceInspector::buildDetailsPage()
 {
     auto* detailsPage = new QWidget(this);
     auto* layout = new QVBoxLayout(detailsPage);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(9);
+    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setSpacing(7);
 
     // Unified Hero Header: artwork banner + icon + title + rename + status badges
     {
@@ -204,7 +204,7 @@ void InstanceInspector::buildDetailsPage()
         m_metaCard = new QFrame(detailsPage);
         m_metaCard->setObjectName(QStringLiteral("inspectorMetaCard"));
         auto* metaLayout = new QVBoxLayout(m_metaCard);
-        metaLayout->setContentsMargins(12, 10, 12, 10);
+        metaLayout->setContentsMargins(10, 8, 10, 8);
         metaLayout->setSpacing(4);
 
         m_versionLabel = new QLabel(m_metaCard);
@@ -365,12 +365,6 @@ void InstanceInspector::buildDetailsPage()
     detailsScroll->setFrameShape(QFrame::NoFrame);
     detailsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     detailsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    detailsScroll->setStyleSheet(QStringLiteral(
-        "QScrollArea#inspectorDetailsScroll { background: transparent; border: none; }"
-        "QScrollArea#inspectorDetailsScroll > QWidget > QWidget { background: transparent; }"
-        "QScrollArea#inspectorDetailsScroll QScrollBar:vertical { width: 6px; background: transparent; margin: 4px 1px 4px 0px; }"
-        "QScrollArea#inspectorDetailsScroll QScrollBar::handle:vertical { background: #2D3B55; border-radius: 3px; min-height: 24px; }"
-        "QScrollArea#inspectorDetailsScroll QScrollBar::add-line:vertical, QScrollArea#inspectorDetailsScroll QScrollBar::sub-line:vertical { height: 0px; }"));
     detailsPage->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     detailsScroll->setWidget(detailsPage);
     m_stack->addWidget(detailsScroll);

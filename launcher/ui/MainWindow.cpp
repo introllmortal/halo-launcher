@@ -95,7 +95,6 @@
 #include <minecraft/auth/AccountList.h>
 #include <net/ApiDownload.h>
 #include <net/NetJob.h>
-#include <news/NewsChecker.h>
 #include <tools/BaseProfiler.h>
 #include <updater/ExternalUpdater.h>
 #include "InstanceWindow.h"
@@ -113,7 +112,6 @@
 #include "ui/dialogs/IconPickerDialog.h"
 #include "ui/dialogs/ImportResourceDialog.h"
 #include "ui/dialogs/NewInstanceDialog.h"
-#include "ui/dialogs/NewsDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/ReleaseNotesDialog.h"
 #include "ui/dialogs/skins/SkinManageDialog.h"
@@ -202,9 +200,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // hide, disable and show stuff
     {
         ui->actionReportBug->setVisible(!BuildConfig.BUG_TRACKER_URL.isEmpty());
-        ui->actionMATRIX->setVisible(!BuildConfig.MATRIX_URL.isEmpty());
-        ui->actionDISCORD->setVisible(!BuildConfig.DISCORD_URL.isEmpty());
-        ui->actionREDDIT->setVisible(!BuildConfig.SUBREDDIT_URL.isEmpty());
 
         ui->actionCheckUpdate->setVisible(APPLICATION->updaterEnabled());
 
@@ -232,9 +227,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     // add the toolbar toggles to the view menu
     ui->viewMenu->addAction(ui->instanceToolBar->toggleViewAction());
-    if (!BuildConfig.NEWS_RSS_URL.isEmpty()) {
-        ui->viewMenu->addAction(ui->newsToolBar->toggleViewAction());
-    }
 
     updateThemeMenu();
     updateMainToolBar();
@@ -262,7 +254,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         connect(secretEventFilter, &KonamiCode::triggered, this, &MainWindow::konamiTriggered);
     }
 
-    // Add the news checker and modern 3-column workspace (Sidebar | Center Grid + Search | Inspector)
+    // Modern 3-column workspace (Sidebar | Center Grid + Search | Inspector)
     QWidget* centerWorkspace = new QWidget(ui->centralWidget);
     centerWorkspace->setObjectName(QStringLiteral("centerWorkspace"));
     auto* centerLayout = new QVBoxLayout(centerWorkspace);
@@ -272,19 +264,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     auto* centerTopBar = new QWidget(centerWorkspace);
     centerTopBar->setObjectName(QStringLiteral("centerTopBar"));
     centerTopBar->setAttribute(Qt::WA_StyledBackground, true);
-    auto* centerTopBarLayout = new QVBoxLayout(centerTopBar);
-    centerTopBarLayout->setContentsMargins(16, 10, 16, 10);
+    auto* centerTopBarLayout = new QHBoxLayout(centerTopBar);
+    centerTopBarLayout->setContentsMargins(12, 8, 12, 8);
     centerTopBarLayout->setSpacing(8);
-
-    auto* topBarLayout = new QHBoxLayout();
-    topBarLayout->setContentsMargins(0, 0, 0, 0);
-    topBarLayout->setSpacing(10);
 
     m_searchEdit = new QLineEdit(centerTopBar);
     m_searchEdit->setObjectName(QStringLiteral("instanceSearchEdit"));
     m_searchEdit->setClearButtonEnabled(true);
-    m_searchEdit->setMinimumWidth(220);
-    topBarLayout->addWidget(m_searchEdit, 1);
+    m_searchEdit->setMinimumWidth(160);
+    centerTopBarLayout->addWidget(m_searchEdit, 1);
 
     auto* searchShortcut = new QShortcut(QKeySequence::Find, this);
     connect(searchShortcut, &QShortcut::activated, m_searchEdit, [this]() {
@@ -292,34 +280,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         m_searchEdit->selectAll();
     });
 
-    if (!BuildConfig.NEWS_RSS_URL.isEmpty()) {
-        m_newsChecker.reset(new NewsChecker(APPLICATION->network(), BuildConfig.NEWS_RSS_URL));
-        newsLabel = new QToolButton(centerTopBar);
-        newsLabel->setObjectName(QStringLiteral("newsPillButton"));
-        newsLabel->setIcon(QIcon::fromTheme("news"));
-        newsLabel->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        newsLabel->setFocusPolicy(Qt::NoFocus);
-        newsLabel->setCursor(Qt::PointingHandCursor);
-        newsLabel->setMaximumWidth(280);
-        topBarLayout->addWidget(newsLabel, 0);
-
-        connect(newsLabel, &QAbstractButton::clicked, this, &MainWindow::newsButtonClicked);
-        connect(m_newsChecker.get(), &NewsChecker::newsLoaded, this, &MainWindow::updateNewsLabel);
-        connect(APPLICATION, &Application::shouldReloadNews, m_newsChecker.get(), &NewsChecker::reloadNews);
-        updateNewsLabel();
-    } else {
-        ui->newsToolBar->setVisible(false);
-        ui->newsToolBar->hide();
-        ui->actionMoreNews->setVisible(false);
-    }
-
-    centerTopBarLayout->addLayout(topBarLayout);
-
     auto* filterBar = new QWidget(centerTopBar);
     filterBar->setObjectName(QStringLiteral("instanceFilterBar"));
     auto* filterLayout = new QHBoxLayout(filterBar);
     filterLayout->setContentsMargins(0, 0, 0, 0);
-    filterLayout->setSpacing(6);
+    filterLayout->setSpacing(5);
 
     m_loaderFilterGroup = new QButtonGroup(filterBar);
     m_loaderFilterGroup->setExclusive(true);
@@ -343,8 +308,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     addLoaderPill(InstanceProxyModel::LoaderFilter::Fabric, QStringLiteral("Fabric"));
     addLoaderPill(InstanceProxyModel::LoaderFilter::Quilt, QStringLiteral("Quilt"));
 
-    filterLayout->addStretch(1);
-
     m_runningFilterButton = new QPushButton(QStringLiteral("Running"), filterBar);
     m_runningFilterButton->setObjectName(QStringLiteral("filterPillButton"));
     m_runningFilterButton->setCheckable(true);
@@ -352,7 +315,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     m_runningFilterButton->setFocusPolicy(Qt::NoFocus);
     filterLayout->addWidget(m_runningFilterButton);
 
-    centerTopBarLayout->addWidget(filterBar);
+    centerTopBarLayout->addWidget(filterBar, 0);
 
     centerLayout->addWidget(centerTopBar);
 
@@ -563,12 +526,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // TODO: refresh accounts here?
     // auto accounts = APPLICATION->accounts();
 
-    // load the news
-    {
-        //m_newsChecker->reloadNews();
-        updateNewsLabel();
-    }
-
     if (APPLICATION->updaterEnabled()) {
         bool updatesAllowed = APPLICATION->updatesAreAllowed();
         updatesAllowedChanged(updatesAllowed);
@@ -657,6 +614,7 @@ void MainWindow::retranslateUi()
         m_runningFilterButton->setText(tr("Running"));
     }
     updateQuickLaunchAction();
+    updateStatusCenter();
     if (m_selectedInstance) {
         updateLaunchButton();
     }
@@ -688,10 +646,8 @@ void MainWindow::applyModernChromeVisibility()
 {
     ui->mainToolBar->hide();
     ui->instanceToolBar->hide();
-    ui->newsToolBar->hide();
     ui->mainToolBar->toggleViewAction()->setVisible(false);
     ui->instanceToolBar->toggleViewAction()->setVisible(false);
-    ui->newsToolBar->toggleViewAction()->setVisible(false);
     ui->actionLockToolbars->setVisible(false);
     ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
     ui->actionCAT->setVisible(APPLICATION->settings()->get("CatButtonVisible").toBool());
@@ -705,7 +661,6 @@ QMenu* MainWindow::createPopupMenu()
     }
     filteredMenu->removeAction(ui->mainToolBar->toggleViewAction());
     filteredMenu->removeAction(ui->instanceToolBar->toggleViewAction());
-    filteredMenu->removeAction(ui->newsToolBar->toggleViewAction());
 
     filteredMenu->addAction(ui->actionToggleStatusBar);
     return filteredMenu;
@@ -719,7 +674,6 @@ void MainWindow::lockToolbars(bool state)
 {
     ui->mainToolBar->setMovable(!state);
     ui->instanceToolBar->setMovable(!state);
-    ui->newsToolBar->setMovable(!state);
     APPLICATION->settings()->set("ToolbarsLocked", state);
 }
 
@@ -1212,29 +1166,6 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
     return QMainWindow::eventFilter(obj, ev);
 }
 
-void MainWindow::updateNewsLabel()
-{
-    if (!m_newsChecker) {
-        return;
-    }
-    if (m_newsChecker->isLoadingNews()) {
-        newsLabel->setText(tr("Loading news..."));
-        newsLabel->setEnabled(false);
-        ui->actionMoreNews->setVisible(false);
-    } else {
-        QList<NewsEntryPtr> entries = m_newsChecker->getNewsEntries();
-        if (entries.length() > 0) {
-            newsLabel->setText(entries[0]->title);
-            newsLabel->setEnabled(true);
-            ui->actionMoreNews->setVisible(true);
-        } else {
-            newsLabel->setText(tr("No news available."));
-            newsLabel->setEnabled(false);
-            ui->actionMoreNews->setVisible(false);
-        }
-    }
-}
-
 QList<int> stringToIntList(const QString& string)
 {
     QStringList split = string.split(',', Qt::SkipEmptyParts);
@@ -1587,21 +1518,6 @@ void MainWindow::processURLs(QList<QUrl> urls)
     }
 }
 
-void MainWindow::on_actionREDDIT_triggered()
-{
-    DesktopServices::openUrl(QUrl(BuildConfig.SUBREDDIT_URL));
-}
-
-void MainWindow::on_actionDISCORD_triggered()
-{
-    DesktopServices::openUrl(QUrl(BuildConfig.DISCORD_URL));
-}
-
-void MainWindow::on_actionMATRIX_triggered()
-{
-    DesktopServices::openUrl(QUrl(BuildConfig.MATRIX_URL));
-}
-
 void MainWindow::on_actionChangeInstIcon_triggered()
 {
     if (!m_selectedInstance)
@@ -1874,27 +1790,6 @@ void MainWindow::on_actionOpenWiki_triggered()
     DesktopServices::openUrl(QUrl(BuildConfig.WIKI_URL));
 }
 
-void MainWindow::on_actionMoreNews_triggered()
-{
-    if (!m_newsChecker) {
-        return;
-    }
-    auto entries = m_newsChecker->getNewsEntries();
-    NewsDialog news_dialog(entries, this);
-    news_dialog.exec();
-}
-
-void MainWindow::newsButtonClicked()
-{
-    if (!m_newsChecker) {
-        return;
-    }
-    auto entries = m_newsChecker->getNewsEntries();
-    NewsDialog news_dialog(entries, this);
-    news_dialog.toggleArticleList();
-    news_dialog.exec();
-}
-
 void MainWindow::onCatChanged(int)
 {
     setCatBackground(APPLICATION->settings()->get("TheCat").toBool());
@@ -1976,7 +1871,7 @@ void MainWindow::on_actionExportInstanceFlamePack_triggered()
             if (auto cmp = instance->getPackProfile()->getComponent("net.minecraft");
                 cmp && cmp->getVersionFile() && cmp->getVersionFile()->type == "snapshot") {
                 QMessageBox msgBox(this);
-                msgBox.setText("Snapshots are currently not supported by CurseForge modpacks.");
+                msgBox.setText(tr("Snapshots are currently not supported by CurseForge modpacks."));
                 msgBox.exec();
                 return;
             }

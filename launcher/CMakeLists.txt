@@ -56,6 +56,9 @@ set(CORE_SOURCES
     diagnostics/CrashAnalyzerLookup.cpp
     diagnostics/CrashAnalyzerDetectors.cpp
     diagnostics/CrashAnalyzerGpu.cpp
+    diagnostics/CrashAnalyzerSystem.cpp
+    diagnostics/CrashEvidenceCollector.h
+    diagnostics/CrashEvidenceCollector.cpp
     diagnostics/GpuSanityChecker.h
     diagnostics/GpuSanityChecker.cpp
     diagnostics/ProcessMemory.h
@@ -221,10 +224,6 @@ set(PRISM_UPDATE_SOURCES
 # Backend for the news bar... there's usually no news.
 set(NEWS_SOURCES
     # News System
-    news/NewsChecker.h
-    news/NewsChecker.cpp
-    news/NewsEntry.h
-    news/NewsEntry.cpp
 )
 
 # Icon interface
@@ -326,6 +325,7 @@ set(MINECRAFT_SOURCES
     minecraft/GameOptionsFile.cpp
     minecraft/GameGraphicsAdvisor.h
     minecraft/GameGraphicsAdvisor.cpp
+    minecraft/GameGraphicsTuning.cpp
     minecraft/MinecraftInstance.cpp
     minecraft/MinecraftInstance.h
     minecraft/LaunchProfile.cpp
@@ -1186,8 +1186,6 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/NewComponentDialog.h
     ui/dialogs/NewInstanceDialog.cpp
     ui/dialogs/NewInstanceDialog.h
-    ui/dialogs/NewsDialog.cpp
-    ui/dialogs/NewsDialog.h
     ui/pagedialog/PageDialog.cpp
     ui/pagedialog/PageDialog.h
     ui/dialogs/ProgressDialog.cpp
@@ -1350,6 +1348,7 @@ qt_add_translation(HALO_QM_FILES
     translations/halo_shaders_ru.ts
     translations/halo_crash_ru.ts
     translations/halo_crash_detectors_ru.ts
+    translations/halo_crash_system_ru.ts
     translations/halo_settings_ru.ts
     translations/halo_settings_advanced_ru.ts
     translations/halo_instance_ru.ts
@@ -1370,7 +1369,7 @@ if(HALO_QTBASE_RU_QM)
 endif()
 set(HALO_TRANSLATIONS_QRC "${CMAKE_CURRENT_BINARY_DIR}/halo_translations.qrc")
 file(WRITE "${HALO_TRANSLATIONS_QRC}"
-    "<RCC>\n  <qresource prefix=\"/i18n\">\n    <file alias=\"halo_ui_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_ui_ru.qm</file>\n    <file alias=\"halo_dialogs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_dialogs_ru.qm</file>\n    <file alias=\"halo_tools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_tools_ru.qm</file>\n    <file alias=\"halo_modtools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_modtools_ru.qm</file>\n    <file alias=\"halo_packs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_packs_ru.qm</file>\n    <file alias=\"halo_game_config_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_game_config_ru.qm</file>\n    <file alias=\"halo_shaders_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_shaders_ru.qm</file>\n    <file alias=\"halo_crash_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_ru.qm</file>\n    <file alias=\"halo_crash_detectors_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_detectors_ru.qm</file>\n    <file alias=\"halo_settings_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_settings_ru.qm</file>\n    <file alias=\"halo_settings_advanced_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_settings_advanced_ru.qm</file>\n    <file alias=\"halo_instance_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_instance_ru.qm</file>\n    <file alias=\"halo_help_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_help_ru.qm</file>\n${HALO_QTBASE_RU_QRC_ENTRY}  </qresource>\n</RCC>\n")
+    "<RCC>\n  <qresource prefix=\"/i18n\">\n    <file alias=\"halo_ui_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_ui_ru.qm</file>\n    <file alias=\"halo_dialogs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_dialogs_ru.qm</file>\n    <file alias=\"halo_tools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_tools_ru.qm</file>\n    <file alias=\"halo_modtools_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_modtools_ru.qm</file>\n    <file alias=\"halo_packs_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_packs_ru.qm</file>\n    <file alias=\"halo_game_config_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_game_config_ru.qm</file>\n    <file alias=\"halo_shaders_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_shaders_ru.qm</file>\n    <file alias=\"halo_crash_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_ru.qm</file>\n    <file alias=\"halo_crash_detectors_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_detectors_ru.qm</file>\n    <file alias=\"halo_crash_system_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_crash_system_ru.qm</file>\n    <file alias=\"halo_settings_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_settings_ru.qm</file>\n    <file alias=\"halo_settings_advanced_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_settings_advanced_ru.qm</file>\n    <file alias=\"halo_instance_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_instance_ru.qm</file>\n    <file alias=\"halo_help_ru.qm\">${CMAKE_CURRENT_BINARY_DIR}/halo_help_ru.qm</file>\n${HALO_QTBASE_RU_QRC_ENTRY}  </qresource>\n</RCC>\n")
 set_source_files_properties("${HALO_TRANSLATIONS_QRC}" PROPERTIES OBJECT_DEPENDS "${HALO_TRANSLATION_DEPENDS}")
 
 qt_add_resources(LAUNCHER_RESOURCES

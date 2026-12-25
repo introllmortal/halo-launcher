@@ -73,6 +73,7 @@ class MSADeviceCodeStep : public AuthStep {
     QString m_device_code;
     bool m_is_aborted = false;
     int interval = 5;
+    int m_retryCount = 0;
 
     QTimer m_pool_timer;
     QTimer m_expiration_timer;

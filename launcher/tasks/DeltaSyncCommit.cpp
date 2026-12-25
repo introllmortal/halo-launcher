@@ -97,6 +97,16 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
     }
 
     QStringList movedFiles;
+    for (const auto& item : m_items) {
+        if (item.action == DeltaFileItem::Action::Update) {
+            const QString stagedPath = FS::PathCombine(m_stagingDir, item.path);
+            if (!QFile::exists(stagedPath)) {
+                setStatus(tr("Missing staged file: %1").arg(item.path));
+                return false;
+            }
+        }
+    }
+
     QStringList createdFiles;
     for (const auto& item : m_items) {
         if (ManagedFilesIndex::hasSymlinkInRelativeChain(gameRoot, item.path)) {
@@ -125,18 +135,20 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
         if (item.action == DeltaFileItem::Action::Update) {
             const QString stagedPath = FS::PathCombine(m_stagingDir, item.path);
             const QString targetPath = FS::PathCombine(gameRoot, item.path);
-            if (QFile::exists(stagedPath)) {
-                FS::ensureFilePathExists(targetPath);
-                if (QFile::exists(targetPath)) {
-                    QFile::remove(targetPath);
-                }
-                if (!FS::move(stagedPath, targetPath)) {
-                    rollbackJournal(movedFiles, createdFiles);
-                    return false;
-                }
-                if (!backedUpPaths.contains(item.path)) {
-                    createdFiles.append(item.path);
-                }
+            if (!QFile::exists(stagedPath)) {
+                rollbackJournal(movedFiles, createdFiles);
+                return false;
+            }
+            FS::ensureFilePathExists(targetPath);
+            if (QFile::exists(targetPath)) {
+                QFile::remove(targetPath);
+            }
+            if (!FS::move(stagedPath, targetPath)) {
+                rollbackJournal(movedFiles, createdFiles);
+                return false;
+            }
+            if (!backedUpPaths.contains(item.path)) {
+                createdFiles.append(item.path);
             }
         } else if (item.action == DeltaFileItem::Action::Remove) {
             const QString targetPath = FS::PathCombine(gameRoot, item.path);

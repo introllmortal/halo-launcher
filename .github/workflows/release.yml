@@ -47,7 +47,9 @@ jobs:
           if [ -z "$tag_name" ]; then
             tag_name=$(echo "${{ github.ref }}" | grep -oE "[^/]+$")
           fi
+          tag_name=$(echo "$tag_name" | sed 's/^v//')
           echo "VERSION=$tag_name" >> $GITHUB_ENV
+          echo "TAG_NAME=${{ inputs.tag }}" >> $GITHUB_ENV
       - name: Package artifacts properly
         run: |
           for d in HaloLauncher-Windows-MSVC-Portable*; do
@@ -62,13 +64,15 @@ jobs:
             done
           done
 
+          sha256sum HaloLauncher-Windows-MSVC-Portable-${{ env.VERSION }}.zip HaloLauncher-Windows-MSVC-Setup-${{ env.VERSION }}.exe > SHA256SUMS.txt
+
       - name: Create release
         id: create_release
         uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ env.VERSION }}
-          name: Halo Launcher ${{ env.VERSION }}
+          tag_name: v${{ env.VERSION }}
+          name: Halo Launcher v${{ env.VERSION }}
           body_path: .github/RELEASE_NOTES.md
           draft: false
           prerelease: false
@@ -76,3 +80,4 @@ jobs:
           files: |
             HaloLauncher-Windows-MSVC-Portable-${{ env.VERSION }}.zip
             HaloLauncher-Windows-MSVC-Setup-${{ env.VERSION }}.exe
+            SHA256SUMS.txt

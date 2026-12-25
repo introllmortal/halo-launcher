@@ -163,6 +163,16 @@
         </spacer>
        </item>
        <item>
+        <widget class="QPushButton" name="btnAnalyze">
+         <property name="toolTip">
+          <string>Analyze this log with Halo Crash Assistant</string>
+         </property>
+         <property name="text">
+          <string>Analyze Crash</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QPushButton" name="btnCopy">
          <property name="toolTip">
           <string>Copy the whole log into the clipboard</string>
@@ -215,6 +225,7 @@
  <tabstops>
   <tabstop>selectLogBox</tabstop>
   <tabstop>btnReload</tabstop>
+  <tabstop>btnAnalyze</tabstop>
   <tabstop>btnCopy</tabstop>
   <tabstop>btnPaste</tabstop>
   <tabstop>btnDelete</tabstop>

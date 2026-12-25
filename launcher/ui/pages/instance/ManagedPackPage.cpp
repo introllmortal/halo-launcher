@@ -325,7 +325,7 @@ QString ModrinthManagedPackPage::url() const
 void ModrinthManagedPackPage::suggestVersion()
 {
     auto index = ui->versionsComboBox->currentIndex();
-    if (m_pack.versions.length() == 0) {
+    if (index < 0 || index >= m_pack.versions.size()) {
         setFailState();
         return;
     }
@@ -368,7 +368,7 @@ void ModrinthManagedPackPage::update()
         return;
     }
     auto index = ui->versionsComboBox->currentIndex();
-    if (m_pack.versions.length() == 0) {
+    if (index < 0 || index >= m_pack.versions.size()) {
         setFailState();
         return;
     }
@@ -477,7 +477,7 @@ QString FlameManagedPackPage::url() const
 void FlameManagedPackPage::suggestVersion()
 {
     auto index = ui->versionsComboBox->currentIndex();
-    if (m_pack.versions.length() == 0) {
+    if (index < 0 || index >= m_pack.versions.size()) {
         setFailState();
         return;
     }
@@ -497,7 +497,7 @@ void FlameManagedPackPage::update()
         return;
     }
     auto index = ui->versionsComboBox->currentIndex();
-    if (m_pack.versions.length() == 0) {
+    if (index < 0 || index >= m_pack.versions.size()) {
         setFailState();
         return;
     }

@@ -175,7 +175,14 @@ void MSADeviceCodeStep::startPoolTimer()
         return;
     }
     if (m_expiration_timer.remainingTime() < interval * 1000) {
-        perform();
+        m_pool_timer.stop();
+        static constexpr int kMaxDeviceRetries = 3;
+        if (m_retryCount < kMaxDeviceRetries) {
+            ++m_retryCount;
+            perform();
+        } else {
+            emit finished(AccountTaskState::STATE_FAILED_SOFT, tr("Device login code expired. Please try signing in again."));
+        }
         return;
     }
 

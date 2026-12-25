@@ -51,7 +51,7 @@ runs:
 
         cd ${{ github.workspace }}
 
-        Get-ChildItem ${{ env.INSTALL_DIR }} -Recurse | ForEach FullName | Resolve-Path -Relative | %{ $_.TrimStart('.\') } | %{ $_.TrimStart('${{ env.INSTALL_DIR }}') } | %{ $_.TrimStart('\') } | Out-File -FilePath ${{ env.INSTALL_DIR }}/manifest.txt
+        [System.IO.File]::WriteAllLines((Join-Path "${{ env.INSTALL_DIR }}" "manifest.txt"), [string[]](Get-ChildItem "${{ env.INSTALL_DIR }}" -Recurse -File | Where-Object { $_.Name -ne 'manifest.txt' } | ForEach-Object { [System.IO.Path]::GetRelativePath((Resolve-Path "${{ env.INSTALL_DIR }}").Path, $_.FullName).Replace('\', '/') } | Sort-Object), [System.Text.UTF8Encoding]::new($false))
 
     - name: Emit warning for unsigned builds
       if: ${{ env.CI_HAS_ACCESS_TO_AZURE == '' || inputs.azure-client-id == '' }}
@@ -117,7 +117,7 @@ runs:
         cp -r ${{ env.INSTALL_DIR }} ${{ env.INSTALL_PORTABLE_DIR }}  # cmake install on Windows is slow, let's just copy instead
         cmake --install ${{ env.BUILD_DIR }} --config ${{ inputs.build-type }} --prefix ${{ env.INSTALL_PORTABLE_DIR }} --component portable
 
-        Get-ChildItem ${{ env.INSTALL_PORTABLE_DIR }} -Recurse | ForEach FullName | Resolve-Path -Relative | %{ $_.TrimStart('.\') } | %{ $_.TrimStart('${{ env.INSTALL_PORTABLE_DIR }}') } | %{ $_.TrimStart('\') } | Out-File -FilePath ${{ env.INSTALL_DIR }}/manifest.txt
+        [System.IO.File]::WriteAllLines((Join-Path "${{ env.INSTALL_PORTABLE_DIR }}" "manifest.txt"), [string[]](Get-ChildItem "${{ env.INSTALL_PORTABLE_DIR }}" -Recurse -File | Where-Object { $_.Name -ne 'manifest.txt' } | ForEach-Object { [System.IO.Path]::GetRelativePath((Resolve-Path "${{ env.INSTALL_PORTABLE_DIR }}").Path, $_.FullName).Replace('\', '/') } | Sort-Object), [System.Text.UTF8Encoding]::new($false))
 
     - name: Package (installer)
       shell: pwsh

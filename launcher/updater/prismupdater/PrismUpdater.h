@@ -108,12 +108,12 @@ class PrismUpdaterApp : public QApplication {
     QString m_prismExecutable;
     QUrl m_prismRepoUrl;
     Version m_userSelectedVersion;
-    bool m_checkOnly;
-    bool m_forceUpdate;
-    bool m_printOnly;
-    bool m_selectUI;
-    bool m_allowDowngrade;
-    bool m_allowPreRelease;
+    bool m_checkOnly = false;
+    bool m_forceUpdate = false;
+    bool m_printOnly = false;
+    bool m_selectUI = false;
+    bool m_allowDowngrade = false;
+    bool m_allowPreRelease = false;
 
     QString m_updateLogPath;
 

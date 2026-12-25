@@ -286,7 +286,7 @@ QList<ZipRemoteEntry> parseCentralDirectory(const QByteArray& cdBytes, bool* out
 quint64 entryMaxEndOffset(const ZipRemoteEntry& entry, quint64 cdOffset)
 {
     const quint64 nameBytes = static_cast<quint64>(entry.rawName.toUtf8().size());
-    const quint64 worstCaseHeader = 30ULL + nameBytes + 65535ULL;
+    const quint64 worstCaseHeader = 30ULL + nameBytes + 4096ULL;
     const quint64 maxEnd = entry.localHeaderOffset + worstCaseHeader + entry.compressedSize;
     if (cdOffset > 0 && maxEnd >= cdOffset) {
         return cdOffset - 1;

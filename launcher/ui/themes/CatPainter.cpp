@@ -40,28 +40,50 @@ CatPainter::CatPainter(const QString& path, QObject* parent) : QObject(parent)
 
 void CatPainter::paint(QPainter* painter, const QRect& viewport)
 {
-    QPixmap frame = m_image;
-    if (m_movie && m_movie->isValid()) {
-        frame = m_movie->currentPixmap();
+    const bool isMovie = (m_movie && m_movie->isValid());
+    const QPixmap& frame = isMovie ? m_movie->currentPixmap() : m_image;
+    if (frame.isNull()) {
+        return;
     }
 
-    auto fit = APPLICATION->settings()->get("CatFit").toString();
-    painter->setOpacity(APPLICATION->settings()->get("CatOpacity").toFloat() / 100);
-    int widWidth = viewport.width();
-    int widHeight = viewport.height();
-    auto aspectMode = Qt::IgnoreAspectRatio;
-    if (fit == "fill") {
-        aspectMode = Qt::KeepAspectRatio;
-    } else if (fit == "fit") {
-        aspectMode = Qt::KeepAspectRatio;
-        if (frame.width() < widWidth)
-            widWidth = frame.width();
-        if (frame.height() < widHeight)
-            widHeight = frame.height();
+    const QString fit = APPLICATION->settings()->get("CatFit").toString();
+    const qreal dpr = (painter->device() && painter->device()->devicePixelRatioF() > 0.0) ? painter->device()->devicePixelRatioF() : 1.0;
+
+    auto computeScaled = [&]() -> QPixmap {
+        int widWidth = qRound(viewport.width() * dpr);
+        int widHeight = qRound(viewport.height() * dpr);
+        auto aspectMode = Qt::IgnoreAspectRatio;
+        if (fit == QLatin1String("fill")) {
+            aspectMode = Qt::KeepAspectRatio;
+        } else if (fit == QLatin1String("fit")) {
+            aspectMode = Qt::KeepAspectRatio;
+            if (frame.width() < widWidth)
+                widWidth = frame.width();
+            if (frame.height() < widHeight)
+                widHeight = frame.height();
+        }
+        QPixmap scaled = frame.scaled(widWidth, widHeight, aspectMode, Qt::SmoothTransformation);
+        scaled.setDevicePixelRatio(dpr);
+        return scaled;
+    };
+
+    QPixmap pixmap;
+    if (isMovie) {
+        pixmap = computeScaled();
+    } else {
+        if (m_scaledCache.isNull() || m_cachedViewportSize != viewport.size() || m_cachedFit != fit || !qFuzzyCompare(m_cachedDpr, dpr)) {
+            m_scaledCache = computeScaled();
+            m_cachedViewportSize = viewport.size();
+            m_cachedFit = fit;
+            m_cachedDpr = dpr;
+        }
+        pixmap = m_scaledCache;
     }
-    auto pixmap = frame.scaled(widWidth, widHeight, aspectMode, Qt::SmoothTransformation);
-    QRect rectOfPixmap = pixmap.rect();
+
+    painter->setOpacity(APPLICATION->settings()->get("CatOpacity").toFloat() / 100.0f);
+    const QSize logicalSize = pixmap.deviceIndependentSize().toSize();
+    QRect rectOfPixmap(QPoint(0, 0), logicalSize);
     rectOfPixmap.moveBottomRight(viewport.bottomRight());
     painter->drawPixmap(rectOfPixmap.topLeft(), pixmap);
     painter->setOpacity(1.0);
-};
+}

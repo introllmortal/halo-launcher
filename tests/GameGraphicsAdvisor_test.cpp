@@ -122,6 +122,43 @@ class GameGraphicsAdvisorTest : public QObject {
         QVERIFY(heavyResult.values.simulationDistance <= 8);
         QCOMPARE(heavyResult.values.useEntityCulling, true);
         QVERIFY(heavyResult.values.maxFps >= 144);
+        QCOMPARE(heavyResult.values.cpuRenderAheadLimit, 2);
+
+        // Distant Horizons renders distant LODs itself, so vanilla renderDistance should stay bounded <= 12.
+        PackProfile dhPack = heavyShaderPack;
+        dhPack.hasShadersEnabled = false;
+        dhPack.hasDistantHorizons = true;
+        const auto dhResult = computeSmartTuning(rtxPc, dhPack);
+        QVERIFY(dhResult.values.renderDistance <= 12);
+
+        // Strong modern APU (Radeon 780M + 16 GB RAM) gets better balance than a generic low iGPU.
+        HardwareProfile modernApu;
+        modernApu.gpuName = QStringLiteral("AMD Radeon 780M Graphics");
+        modernApu.cpuThreads = 16;
+        modernApu.totalRamMiB = 16384;
+        modernApu.hasDiscreteGpu = false;
+        modernApu.vramMiB = 2048;
+        const auto apuResult = computeSmartTuning(modernApu, lightPack);
+        QVERIFY(apuResult.values.simulationDistance >= 10);
+        QVERIFY(apuResult.values.renderDistance >= 10);
+
+        // 492-mod mega-pack on RTX 3060 Laptop (5.9 GB VRAM, 15 GB RAM, 16 threads, 120 Hz)
+        HardwareProfile laptop3060;
+        laptop3060.gpuName = QStringLiteral("NVIDIA GeForce RTX 3060 Laptop GPU");
+        laptop3060.cpuThreads = 16;
+        laptop3060.totalRamMiB = 15360;
+        laptop3060.hasDiscreteGpu = true;
+        laptop3060.vramMiB = 6040;
+        PackProfile megaPack;
+        megaPack.modCount = 492;
+        megaPack.hasSodiumOrEmbeddium = true;
+        megaPack.hasOptimizationMods = true;
+        megaPack.displayRefreshHz = 120;
+        const auto megaResult = computeSmartTuning(laptop3060, megaPack);
+        QVERIFY(megaResult.values.renderDistance <= 14);
+        QVERIFY(megaResult.values.simulationDistance <= 8);
+        QVERIFY(megaResult.values.entityDistancePercent <= 100);
+        QCOMPARE(megaResult.values.maxFps, 120);
     }
 };
 

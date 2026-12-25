@@ -205,7 +205,7 @@ bool executeHaloDeltaSync(BaseInstance* inst, const HaloPackVersion& version, QW
             return offerFullFallback(reason);
         }
 
-        QJsonParseError parseError{};
+        QJsonParseError parseError = {};
         const QJsonDocument doc = QJsonDocument::fromJson(*response, &parseError);
         if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
             return offerFullFallback(QObject::tr("Invalid delta manifest format"));
@@ -228,11 +228,11 @@ bool executeHaloDeltaSync(BaseInstance* inst, const HaloPackVersion& version, QW
         if (reason.isEmpty()) {
             reason = deltaTask->wasAborted() ? QObject::tr("Task aborted by user") : QObject::tr("Unknown error");
         }
-        delete deltaTask;
+        deltaTask->deleteLater();
         return safeInst ? offerFullFallback(reason) : false;
     }
 
-    delete deltaTask;
+    deltaTask->deleteLater();
     if (!safeInst) {
         return false;
     }
@@ -273,7 +273,7 @@ bool executeZipDeltaSync(BaseInstance* inst,
         if (reason.isEmpty()) {
             reason = deltaTask->wasAborted() ? QObject::tr("Task aborted by user") : QObject::tr("Unknown error");
         }
-        delete deltaTask;
+        deltaTask->deleteLater();
         if (!safeInst) {
             return false;
         }
@@ -289,7 +289,7 @@ bool executeZipDeltaSync(BaseInstance* inst,
         return false;
     }
 
-    delete deltaTask;
+    deltaTask->deleteLater();
     if (!safeInst) {
         return false;
     }

@@ -80,6 +80,7 @@
     <message><source>Auto-Tune to PC</source><translation>Автоподбор под ПК</translation></message>
     <message><source>Detected PC: %1</source><translation>Система: %1</translation></message>
     <message><source>Detected PC: %1 -&gt; Recommended profile: %2</source><translation>Система: %1 -&gt; Рекомендован профиль: %2</translation></message>
+    <message><source>Detected PC: %1 | Custom-tuned (closest: %2)</source><translation>Система: %1 | Подобрано индивидуально (ближе к: %2)</translation></message>
     <message><source>Display &amp; Performance</source><translation>Экран и производительность</translation></message>
     <message><source>Simulation Distance:</source><translation>Дистанция симуляции:</translation></message>
     <message><source>Entity Distance:</source><translation>Дальность сущностей:</translation></message>
@@ -89,6 +90,8 @@
     <message><source>Off</source><translation>Выкл.</translation></message>
     <message><source>Fast</source><translation>Быстро</translation></message>
     <message><source>Fancy</source><translation>Детально</translation></message>
+    <message><source>Fabulous</source><translation>Потрясающе</translation></message>
+    <message><source>Render %1 | Sim %2 | %3 | %4 FPS | %5 mods | %6 Hz</source><translation>Прорисовка %1 | Симуляция %2 | %3 | %4 FPS | %5 модов | %6 Гц</translation></message>
     <message><source>Particles:</source><translation>Частицы:</translation></message>
     <message><source>All (0)</source><translation>Все (0)</translation></message>
     <message><source>Decreased (1)</source><translation>Уменьшено (1)</translation></message>
