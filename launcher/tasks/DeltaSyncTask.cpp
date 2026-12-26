@@ -320,7 +320,7 @@ void DeltaSyncTask::startStagedDownload()
 
 void DeltaSyncTask::startZipPlanDownload()
 {
-    if (m_zipPlan.entriesToDownload.isEmpty()) {
+    if (m_zipPlan.entriesToDownload.isEmpty() && !m_zipPlan.hasMmcPackToUpdate) {
         executeRollbackJournalAndCommit();
         return;
     }
@@ -476,7 +476,7 @@ void DeltaSyncTask::executeTask()
             item.action = DeltaFileItem::Action::Remove;
             m_items.append(item);
         }
-        if (m_items.isEmpty()) {
+        if (m_items.isEmpty() && !m_zipPlan.hasMmcPackToUpdate) {
             m_instance->setManagedPackVersionID(m_targetVersion);
             m_instance->setManagedPackVersionName(m_targetVersion);
             m_instance->saveNow();
@@ -552,7 +552,7 @@ void DeltaSyncTask::startStagedDownload() {}
 void DeltaSyncTask::startZipPlanDownload() {}
 bool DeltaSyncTask::validateDownloadedFiles() { return false; }
 bool DeltaSyncTask::executeRollbackJournalAndCommit() { return false; }
-void DeltaSyncTask::rollbackJournal(const QStringList&, const QStringList&) {}
+void DeltaSyncTask::rollbackJournal(const QStringList&, const QStringList&, bool, bool) {}
 void DeltaSyncTask::persistManagedIndex() {}
 void DeltaSyncTask::cleanupStagingDir() {}
 void DeltaSyncTask::cleanupTemporaryDirs() {}

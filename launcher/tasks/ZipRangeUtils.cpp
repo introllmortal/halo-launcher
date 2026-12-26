@@ -193,7 +193,9 @@ QString normalizePackRelativePath(const QString& rawZipPath)
     return {};
 }
 
-QList<ZipRemoteEntry> parseCentralDirectory(const QByteArray& cdBytes, bool* outOk)
+QList<ZipRemoteEntry> parseCentralDirectory(const QByteArray& cdBytes,
+                                            bool* outOk,
+                                            QList<ZipRemoteEntry>* outMetaEntries)
 {
     QList<ZipRemoteEntry> entries;
     if (outOk) {
@@ -257,17 +259,17 @@ QList<ZipRemoteEntry> parseCentralDirectory(const QByteArray& cdBytes, bool* out
             }
         }
 
-        const QString normalized = normalizePackRelativePath(rawName);
-        if (!isUnixSymlink && !normalized.isEmpty()) {
-            ZipRemoteEntry entry;
-            entry.rawName = rawName;
-            entry.normalizedPath = normalized;
-            entry.crc32 = crcValue;
-            entry.compressedSize = cSize;
-            entry.uncompressedSize = uSize;
-            entry.method = method;
-            entry.localHeaderOffset = localOffset;
-            entries.append(entry);
+        if (!isUnixSymlink) {
+            const QString normalized = normalizePackRelativePath(rawName);
+            const QString metaPath = (outMetaEntries && normalized.isEmpty()) ? normalizeInstanceMetadataPath(rawName) : QString();
+            if (!normalized.isEmpty() || !metaPath.isEmpty()) {
+                ZipRemoteEntry entry{ rawName, normalized.isEmpty() ? metaPath : normalized, crcValue, cSize, uSize, method, localOffset };
+                if (!normalized.isEmpty()) {
+                    entries.append(entry);
+                } else {
+                    outMetaEntries->append(entry);
+                }
+            }
         }
 
         cursor = recordEnd;

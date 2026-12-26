@@ -62,8 +62,19 @@ ZipEocdInfo parseEocd(const QByteArray& tailBytes, quint64 tailStartOffset, quin
  */
 QString normalizePackRelativePath(const QString& rawZipPath);
 
-/** Parses ZIP Central Directory bytes into normalized entries (skips directories and non-game-root files). */
-QList<ZipRemoteEntry> parseCentralDirectory(const QByteArray& cdBytes, bool* outOk = nullptr);
+/**
+ * Returns "mmc-pack.json" if rawZipPath refers to instance-root mmc-pack.json
+ * (at archive root or inside a single top-level wrapper folder, excluding game-root prefixes).
+ */
+QString normalizeInstanceMetadataPath(const QString& rawZipPath);
+
+/**
+ * Parses ZIP Central Directory bytes into normalized entries (skips directories and non-game-root files).
+ * When outMetaEntries is non-null, instance-root metadata entries (mmc-pack.json) are appended there.
+ */
+QList<ZipRemoteEntry> parseCentralDirectory(const QByteArray& cdBytes,
+                                            bool* outOk = nullptr,
+                                            QList<ZipRemoteEntry>* outMetaEntries = nullptr);
 
 /**
  * Computes an upper-bound inclusive byte range for an entry's local header + compressed payload.

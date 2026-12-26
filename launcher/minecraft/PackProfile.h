@@ -117,6 +117,9 @@ class PackProfile : public QAbstractListModel {
     /// reload the list, reload all components, resolve dependencies
     Result reload(Net::Mode netmode);
 
+    /// discard any pending unsaved component edits, reload mmc-pack.json from disk, and resolve
+    Result reloadFromDisk(Net::Mode netmode);
+
     // reload all components, resolve dependencies
     void resolve(Net::Mode netmode);
 

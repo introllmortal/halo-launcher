@@ -22,13 +22,63 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QSet>
 
 #include "BaseInstance.h"
 #include "FileSystem.h"
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
 #include "tasks/ManagedFilesIndex.h"
 
-void DeltaSyncTask::rollbackJournal(const QStringList& movedFiles, const QStringList& createdFiles)
+namespace {
+
+bool isValidMmcPackJson(const QByteArray& bytes)
+{
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        return false;
+    }
+    const QJsonObject root = doc.object();
+    const QJsonValue fmtVal = root.value(QStringLiteral("formatVersion"));
+    if (!fmtVal.isDouble() || fmtVal.toDouble() != 1.0) {
+        return false;
+    }
+    const QJsonValue compsVal = root.value(QStringLiteral("components"));
+    if (!compsVal.isArray()) {
+        return false;
+    }
+    const QJsonArray components = compsVal.toArray();
+    if (components.isEmpty()) {
+        return false;
+    }
+    bool hasMinecraft = false;
+    for (const QJsonValue& val : components) {
+        if (!val.isObject()) {
+            return false;
+        }
+        const QJsonObject obj = val.toObject();
+        const QString uid = obj.value(QStringLiteral("uid")).toString().trimmed();
+        if (uid.isEmpty()) {
+            return false;
+        }
+        if (uid == QStringLiteral("net.minecraft") && !obj.value(QStringLiteral("version")).toString().trimmed().isEmpty()) {
+            hasMinecraft = true;
+        }
+    }
+    return hasMinecraft;
+}
+
+}  // namespace
+
+void DeltaSyncTask::rollbackJournal(const QStringList& movedFiles,
+                                    const QStringList& createdFiles,
+                                    bool mmcPackBackedUp,
+                                    bool mmcPackCreated)
 {
     setStatus(tr("Rolling back changes..."));
     const QString gameRoot = m_instance->gameRoot();
@@ -57,6 +107,22 @@ void DeltaSyncTask::rollbackJournal(const QStringList& movedFiles, const QString
         }
         if (!FS::move(backupPath, originalPath)) {
             qWarning() << "Delta sync rollback could not restore" << originalPath;
+            allRestored = false;
+        }
+    }
+
+    const QString targetMmcPackPath = FS::PathCombine(m_instance->instanceRoot(), QStringLiteral("mmc-pack.json"));
+    const QString backupMmcPackPath = FS::PathCombine(m_backupDir, QStringLiteral(".instance_meta/mmc-pack.json"));
+    if (mmcPackCreated && QFile::exists(targetMmcPackPath) && !QFile::remove(targetMmcPackPath)) {
+        qWarning() << "Delta sync rollback could not remove new mmc-pack.json" << targetMmcPackPath;
+        allRestored = false;
+    }
+    if (mmcPackBackedUp && QFile::exists(backupMmcPackPath)) {
+        if (QFile::exists(targetMmcPackPath) && !QFile::remove(targetMmcPackPath)) {
+            qWarning() << "Delta sync rollback could not replace mmc-pack.json" << targetMmcPackPath;
+            allRestored = false;
+        } else if (!FS::move(backupMmcPackPath, targetMmcPackPath)) {
+            qWarning() << "Delta sync rollback could not restore mmc-pack.json" << targetMmcPackPath;
             allRestored = false;
         }
     }
@@ -107,6 +173,33 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
         }
     }
 
+    const bool updateMmcPack = m_useZipPlan && m_zipPlan.hasMmcPackToUpdate;
+    const QString stagedMmcPackPath = FS::PathCombine(m_stagingDir, QStringLiteral(".instance_meta/mmc-pack.json"));
+    const QString backupMmcPackPath = FS::PathCombine(m_backupDir, QStringLiteral(".instance_meta/mmc-pack.json"));
+    const QString targetMmcPackPath = FS::PathCombine(m_instance->instanceRoot(), QStringLiteral("mmc-pack.json"));
+
+    if (updateMmcPack) {
+        QByteArray stagedMmcBytes;
+        bool opened = false;
+        {
+            QFile stagedMmc(stagedMmcPackPath);
+            opened = stagedMmc.open(QIODevice::ReadOnly);
+            if (opened) {
+                stagedMmcBytes = stagedMmc.readAll();
+            }
+        }
+        if (!opened || !isValidMmcPackJson(stagedMmcBytes)) {
+            cleanupTemporaryDirs();
+            emitFailed(tr("Validation failed: Archive mmc-pack.json is invalid or missing Minecraft component."));
+            return false;
+        }
+        if (ManagedFilesIndex::hasSymlinkInRelativeChain(m_instance->instanceRoot(), QStringLiteral("mmc-pack.json"))) {
+            cleanupTemporaryDirs();
+            emitFailed(tr("Refusing to update mmc-pack.json through symlink path."));
+            return false;
+        }
+    }
+
     QStringList createdFiles;
     for (const auto& item : m_items) {
         if (ManagedFilesIndex::hasSymlinkInRelativeChain(gameRoot, item.path)) {
@@ -128,6 +221,19 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
         }
     }
 
+    bool mmcPackBackedUp = false;
+    if (updateMmcPack && QFile::exists(targetMmcPackPath)) {
+        FS::ensureFilePathExists(backupMmcPackPath);
+        if (QFile::exists(backupMmcPackPath)) {
+            QFile::remove(backupMmcPackPath);
+        }
+        if (!FS::move(targetMmcPackPath, backupMmcPackPath)) {
+            rollbackJournal(movedFiles, createdFiles);
+            return false;
+        }
+        mmcPackBackedUp = true;
+    }
+
     const QSet<QString> backedUpPaths(movedFiles.cbegin(), movedFiles.cend());
     const QString cleanGameRoot = QDir::cleanPath(QDir(gameRoot).absolutePath());
     setStatus(tr("Committing updates..."));
@@ -136,7 +242,7 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
             const QString stagedPath = FS::PathCombine(m_stagingDir, item.path);
             const QString targetPath = FS::PathCombine(gameRoot, item.path);
             if (!QFile::exists(stagedPath)) {
-                rollbackJournal(movedFiles, createdFiles);
+                rollbackJournal(movedFiles, createdFiles, mmcPackBackedUp, false);
                 return false;
             }
             FS::ensureFilePathExists(targetPath);
@@ -144,7 +250,7 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
                 QFile::remove(targetPath);
             }
             if (!FS::move(stagedPath, targetPath)) {
-                rollbackJournal(movedFiles, createdFiles);
+                rollbackJournal(movedFiles, createdFiles, mmcPackBackedUp, false);
                 return false;
             }
             if (!backedUpPaths.contains(item.path)) {
@@ -153,7 +259,7 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
         } else if (item.action == DeltaFileItem::Action::Remove) {
             const QString targetPath = FS::PathCombine(gameRoot, item.path);
             if (QFile::exists(targetPath) && !QFile::remove(targetPath)) {
-                rollbackJournal(movedFiles, createdFiles);
+                rollbackJournal(movedFiles, createdFiles, mmcPackBackedUp, false);
                 return false;
             }
             QDir parentDir = QFileInfo(targetPath).dir();
@@ -166,6 +272,26 @@ bool DeltaSyncTask::executeRollbackJournalAndCommit()
         }
     }
 
+    bool mmcPackCommitted = false;
+    if (updateMmcPack) {
+        if (!QFile::exists(stagedMmcPackPath) || !FS::move(stagedMmcPackPath, targetMmcPackPath)) {
+            const bool maybeCreated = !mmcPackBackedUp && QFile::exists(targetMmcPackPath);
+            rollbackJournal(movedFiles, createdFiles, mmcPackBackedUp, maybeCreated);
+            return false;
+        }
+        mmcPackCommitted = true;
+    }
+
+    if (mmcPackCommitted) {
+        if (auto* mcInst = dynamic_cast<MinecraftInstance*>(m_instance)) {
+            if (auto* profile = mcInst->getPackProfile()) {
+                // Reload before m_instance->saveNow(), which would otherwise flush stale PackProfile state over disk.
+                if (!profile->reloadFromDisk(Net::Mode::Offline)) {
+                    qWarning() << "Delta sync could not reload pack profile after updating mmc-pack.json";
+                }
+            }
+        }
+    }
     m_instance->setManagedPackVersionID(m_targetVersion);
     m_instance->setManagedPackVersionName(m_targetVersion);
     m_instance->saveNow();

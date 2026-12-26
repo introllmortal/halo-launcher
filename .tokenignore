@@ -13,6 +13,7 @@ launcher/ui/MainWindow.cpp
 launcher/ui/pages/instance/ManagedPackPage.cpp
 launcher/diagnostics/CrashAssistantTranslator.cpp
 launcher/minecraft/MinecraftInstance.cpp
+launcher/minecraft/PackProfile.cpp
 launcher/tasks/DeltaSyncTask.cpp
 launcher/translations/TranslationsModel.cpp
 launcher/ui/MainWindow.ui

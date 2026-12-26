@@ -169,6 +169,13 @@
 <context>
     <name>DeltaSyncTask</name>
     <message><source>Missing staged file: %1</source><translation>Не найден подготовленный файл: %1</translation></message>
+    <message><source>Validation failed: Archive mmc-pack.json is invalid or missing Minecraft component.</source><translation>Ошибка проверки: файл mmc-pack.json в архиве повреждён или не содержит компонент Minecraft.</translation></message>
+    <message><source>Refusing to update mmc-pack.json through symlink path.</source><translation>Обновление mmc-pack.json через символическую ссылку отклонено.</translation></message>
+</context>
+<context>
+    <name>ZipDeltaPlanTask</name>
+    <message><source>Unsupported ZIP compression method (%1) for %2.</source><translation>Неподдерживаемый метод сжатия ZIP (%1) для %2.</translation></message>
+    <message><source>Refusing to update through symlink path: %1</source><translation>Обновление через символическую ссылку отклонено: %1</translation></message>
 </context>
 <context>
     <name>SkinManageDialog</name>

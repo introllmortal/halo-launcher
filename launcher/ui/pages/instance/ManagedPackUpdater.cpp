@@ -400,9 +400,10 @@ bool runOneStepUpdate(BaseInstance* inst, QWidget* parent)
             candidate.isDelta = true;
             candidate.hasZipDeltaPlan = true;
             candidate.zipDeltaPlan = plan;
+            const int changedCount = plan.entriesToDownload.size() + (plan.hasMmcPackToUpdate ? 1 : 0);
             candidate.deltaSummary = QObject::tr("Smart delta update: %1 to download (%2 files changed, %3 unchanged, %4 removed) instead of %5")
                                          .arg(StringUtils::humanReadableFileSize(static_cast<double>(plan.downloadCompressedBytes)))
-                                         .arg(plan.entriesToDownload.size())
+                                         .arg(changedCount)
                                          .arg(plan.skippedCount)
                                          .arg(plan.pathsToRemove.size())
                                          .arg(StringUtils::humanReadableFileSize(static_cast<double>(plan.totalRemoteZipBytes)));

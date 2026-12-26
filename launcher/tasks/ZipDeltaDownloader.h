@@ -54,6 +54,8 @@ class ZipDeltaDownloadTask : public Task {
     ZipDeltaPlan m_plan;
     QString m_stagingDir;
 
+    QList<ZipRemoteEntry> m_entries;
+    int m_mmcPackEntryIndex = -1;
     QList<CoalescedByteRange> m_ranges;
     int m_currentRangeIndex = 0;
     quint64 m_totalRangeBytes = 0;

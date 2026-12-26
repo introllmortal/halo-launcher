@@ -79,7 +79,10 @@ class DeltaSyncTask : public Task {
     void startZipPlanDownload();
     bool validateDownloadedFiles();
     bool executeRollbackJournalAndCommit();
-    void rollbackJournal(const QStringList& movedFiles, const QStringList& createdFiles);
+    void rollbackJournal(const QStringList& movedFiles,
+                         const QStringList& createdFiles,
+                         bool mmcPackBackedUp = false,
+                         bool mmcPackCreated = false);
     void persistManagedIndex();
     void cleanupStagingDir();
     void cleanupTemporaryDirs();

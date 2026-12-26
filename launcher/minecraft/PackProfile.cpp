@@ -350,6 +350,25 @@ PackProfile::Result PackProfile::reload(Net::Mode netmode)
     return Result::Success();
 }
 
+PackProfile::Result PackProfile::reloadFromDisk(Net::Mode netmode)
+{
+    if (d->m_updateTask) {
+        disconnect(d->m_updateTask.get(), &ComponentUpdateTask::aborted, nullptr, nullptr);
+        d->m_updateTask->abort();
+        d->m_updateTask.reset();
+    }
+    d->m_saveTimer.stop();
+    d->dirty = false;
+    invalidateLaunchProfile();
+    if (auto result = load(); !result) {
+        return result;
+    }
+    if (APPLICATION_DYN) {
+        resolve(netmode);
+    }
+    return Result::Success();
+}
+
 Task::Ptr PackProfile::getCurrentTask()
 {
     return d->m_updateTask;

@@ -42,6 +42,9 @@ struct ZipDeltaPlan {
     QList<ZipRemoteEntry> entriesToDownload;
     QStringList pathsToRemove;
 
+    bool hasMmcPackToUpdate = false;
+    ZipRemoteEntry mmcPackEntry;
+
     int skippedCount = 0;
     quint64 skippedBytes = 0;
     quint64 downloadCompressedBytes = 0;

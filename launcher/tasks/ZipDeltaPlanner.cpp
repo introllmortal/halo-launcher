@@ -32,6 +32,46 @@ namespace {
 constexpr quint64 kMaxEocdTailBytes = 65558ULL;
 }  // namespace
 
+namespace ZipRangeUtils {
+
+QString normalizeInstanceMetadataPath(const QString& rawZipPath)
+{
+    if (rawZipPath.isEmpty() || rawZipPath.startsWith('/') || rawZipPath.startsWith('\\') || rawZipPath.contains(':')) {
+        return {};
+    }
+    QString cleaned = rawZipPath;
+    cleaned.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    while (cleaned.startsWith(QStringLiteral("./"))) {
+        cleaned.remove(0, 2);
+    }
+    if (cleaned.isEmpty() || cleaned.startsWith('/') || cleaned.endsWith('/')) {
+        return {};
+    }
+    const QStringList parts = cleaned.split(QLatin1Char('/'));
+    if (parts.isEmpty() || parts.size() > 2 || parts.contains(QStringLiteral(".")) || parts.contains(QStringLiteral("..")) ||
+        parts.contains(QString()) || parts.last().compare(QStringLiteral("mmc-pack.json"), Qt::CaseInsensitive) != 0) {
+        return {};
+    }
+    if (parts.size() == 2) {
+        const QString top = parts.first().toLower();
+        static const QStringList blocked = {
+            QStringLiteral(".minecraft"),    QStringLiteral("minecraft"),   QStringLiteral("overrides"),
+            QStringLiteral("patches"),       QStringLiteral("saves"),       QStringLiteral("screenshots"),
+            QStringLiteral("backups"),       QStringLiteral("logs"),        QStringLiteral("crash-reports"),
+            QStringLiteral(".delta_staging"), QStringLiteral(".delta_backup"),
+            QStringLiteral("mods"),          QStringLiteral("kubejs"),      QStringLiteral("config"),
+            QStringLiteral("defaultconfigs"), QStringLiteral("resourcepacks"), QStringLiteral("shaderpacks"),
+            QStringLiteral("datapacks"),
+        };
+        if (blocked.contains(top)) {
+            return {};
+        }
+    }
+    return QStringLiteral("mmc-pack.json");
+}
+
+}  // namespace ZipRangeUtils
+
 ZipDeltaPlanTask::ZipDeltaPlanTask(QNetworkAccessManager* network,
                                    const QUrl& archiveUrl,
                                    const QString& instanceRoot,
@@ -174,10 +214,48 @@ void ZipDeltaPlanTask::buildLocalDiffPlan(const QByteArray& cdBytes)
 {
     setStatus(tr("Comparing local files with update..."));
     bool parsedOk = false;
-    const QList<ZipRemoteEntry> parsedEntries = ZipRangeUtils::parseCentralDirectory(cdBytes, &parsedOk);
+    QList<ZipRemoteEntry> metaEntries;
+    const QList<ZipRemoteEntry> parsedEntries = ZipRangeUtils::parseCentralDirectory(cdBytes, &parsedOk, &metaEntries);
     if (!parsedOk) {
         emitFailed(tr("Corrupt ZIP Central Directory."));
         return;
+    }
+
+    if (!m_instanceRoot.isEmpty() && !metaEntries.isEmpty()) {
+        // Prefer root-level mmc-pack.json (depth 1) over wrapper-folder entries (depth 2).
+        auto isRootMeta = [](const ZipRemoteEntry& e) {
+            QString p = e.rawName;
+            p.replace(QLatin1Char('\\'), QLatin1Char('/'));
+            while (p.startsWith(QStringLiteral("./"))) {
+                p.remove(0, 2);
+            }
+            return !p.contains(QLatin1Char('/'));
+        };
+        const ZipRemoteEntry* chosen = nullptr;
+        for (const ZipRemoteEntry& candidate : metaEntries) {
+            if (!chosen || isRootMeta(candidate) || !isRootMeta(*chosen)) {
+                chosen = &candidate;
+            }
+        }
+        const ZipRemoteEntry& mmcEntry = *chosen;
+        if (mmcEntry.method != 0 && mmcEntry.method != 8) {
+            emitFailed(tr("Unsupported ZIP compression method (%1) for %2.").arg(mmcEntry.method).arg(mmcEntry.normalizedPath));
+            return;
+        }
+        if (ManagedFilesIndex::hasSymlinkInRelativeChain(m_instanceRoot, QStringLiteral("mmc-pack.json"))) {
+            emitFailed(tr("Refusing to update through symlink path: %1").arg(QStringLiteral("mmc-pack.json")));
+            return;
+        }
+        const QString localMmcPath = FS::PathCombine(m_instanceRoot, QStringLiteral("mmc-pack.json"));
+        quint32 localMmcCrc = 0;
+        qint64 localMmcSize = -1;
+        if (!ZipRangeUtils::computeFileCrc32(localMmcPath, localMmcCrc, localMmcSize) ||
+            localMmcSize != static_cast<qint64>(mmcEntry.uncompressedSize) || localMmcCrc != mmcEntry.crc32) {
+            m_plan.hasMmcPackToUpdate = true;
+            m_plan.mmcPackEntry = mmcEntry;
+            m_plan.downloadCompressedBytes += mmcEntry.compressedSize;
+            m_plan.downloadUncompressedBytes += mmcEntry.uncompressedSize;
+        }
     }
 
     QList<ZipRemoteEntry> uniqueEntries;

@@ -47,12 +47,19 @@ void ZipDeltaDownloadTask::executeTask()
         return;
     }
 
-    if (m_plan.entriesToDownload.isEmpty()) {
+    if (m_plan.entriesToDownload.isEmpty() && !m_plan.hasMmcPackToUpdate) {
         emitSucceeded();
         return;
     }
 
-    m_ranges = ZipRangeUtils::coalesceByteRanges(m_plan.entriesToDownload, m_plan.cdOffset);
+    m_entries = m_plan.entriesToDownload;
+    m_mmcPackEntryIndex = -1;
+    if (m_plan.hasMmcPackToUpdate) {
+        m_mmcPackEntryIndex = m_entries.size();
+        m_entries.append(m_plan.mmcPackEntry);
+    }
+
+    m_ranges = ZipRangeUtils::coalesceByteRanges(m_entries, m_plan.cdOffset);
     if (m_ranges.isEmpty()) {
         emitFailed(tr("Failed to plan ZIP byte ranges."));
         return;
@@ -92,8 +99,10 @@ void ZipDeltaDownloadTask::downloadNextRange()
 
         QString extractErr;
         for (int entryIdx : range.entryIndices) {
-            const ZipRemoteEntry& entry = m_plan.entriesToDownload.at(entryIdx);
-            const QString stagedPath = FS::PathCombine(m_stagingDir, entry.normalizedPath);
+            const ZipRemoteEntry& entry = m_entries.at(entryIdx);
+            const QString stagedPath = (entryIdx == m_mmcPackEntryIndex)
+                                           ? FS::PathCombine(m_stagingDir, QStringLiteral(".instance_meta/mmc-pack.json"))
+                                           : FS::PathCombine(m_stagingDir, entry.normalizedPath);
             if (!ZipRangeUtils::extractEntryFromChunk(chunkBytes, range.start, entry, stagedPath, &extractErr)) {
                 emitFailed(extractErr.isEmpty() ? tr("Failed to extract %1").arg(entry.normalizedPath) : extractErr);
                 return;
