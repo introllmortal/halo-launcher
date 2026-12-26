@@ -146,7 +146,7 @@ class PackSnapshotTest : public QObject {
         SnapshotTestInstance inst(global.get(), std::move(instSettings), instDir);
 
         for (int i = 1; i <= 5; ++i) {
-            QThread::msleep(3);
+            QThread::msleep(25);
             const auto snap = PackSnapshot::createSnapshot(&inst, QStringLiteral("v%1").arg(i));
             QVERIFY(snap.has_value());
         }
