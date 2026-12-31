@@ -85,8 +85,9 @@ InstanceView::InstanceView(QWidget* parent) : QAbstractItemView(parent)
     connect(verticalScrollBar(), &QScrollBar::valueChanged, viewport(), QOverload<>::of(&QWidget::update));
     connect(horizontalScrollBar(), &QScrollBar::valueChanged, viewport(), QOverload<>::of(&QWidget::update));
 
-    m_animTimer.setInterval(16);
+    m_animTimer.setInterval(33);
     connect(&m_animTimer, &QTimer::timeout, this, &InstanceView::onAnimationTick);
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState) { ensureAnimationTimerState(); });
 
     m_scrollAnim = new QVariantAnimation(this);
     m_scrollAnim->setDuration(140);
@@ -1277,11 +1278,13 @@ void InstanceView::showEvent(QShowEvent* event)
 
 void InstanceView::onAnimationTick()
 {
-    if (!UiAnimations::animationsEnabled() || !isVisible()) {
+    if (!UiAnimations::animationsEnabled() || !isVisible() || !window() || window()->isMinimized() || !window()->isActiveWindow()) {
         m_animTimer.stop();
         m_cardAnimator.clear();
         m_statusPulsePhase = 0.0;
-        viewport()->update();
+        if (isVisible()) {
+            viewport()->update();
+        }
         return;
     }
 
@@ -1346,8 +1349,10 @@ void InstanceView::ensureAnimationTimerState()
         return;
     }
 
+    const QWidget* topWin = window();
+    const bool windowActive = topWin && !topWin->isMinimized() && topWin->isActiveWindow();
     const bool needTimer =
-        isVisible() && (m_cardAnimator.hasActiveTransitions() || m_hasVisibleStatusPulse || m_winterOverlayActive);
+        isVisible() && windowActive && (m_cardAnimator.hasActiveTransitions() || m_hasVisibleStatusPulse || m_winterOverlayActive);
     if (needTimer) {
         if (!m_animTimer.isActive()) {
             m_animClock.restart();
