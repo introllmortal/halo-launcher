@@ -908,6 +908,11 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("__COMPAT_LAYER", "RUNASINVOKER");
         proc.setProcessEnvironment(env);
+        // Pass /S /AUTORUN and unquoted /D=<path> as required by NSIS.
+        // Exit immediately so halolauncher_updater.exe and Qt DLLs are unlocked before overwrite.
+        const QString nativeArgs = QStringLiteral("/S /AUTORUN /D=%1").arg(QDir::toNativeSeparators(m_rootPath));
+        proc.setNativeArguments(nativeArgs);
+        logUpdate(QStringLiteral("Installer arguments: %1").arg(nativeArgs));
 #endif
         proc.setProgram(file.absoluteFilePath());
         bool result = proc.startDetached();

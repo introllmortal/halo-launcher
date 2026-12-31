@@ -371,6 +371,9 @@ Section "@Launcher_DisplayName@"
   SectionIn RO
 
   nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@.exe /F'
+  ${If} ${Silent}
+    nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@_updater.exe /F'
+  ${EndIf}
 
   SetOutPath $INSTDIR
 
@@ -467,6 +470,9 @@ SectionEnd
 Section "Uninstall"
 
   nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@.exe /F'
+  ${If} ${Silent}
+    nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@_updater.exe /F'
+  ${EndIf}
 
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\@Launcher_CommonName@"
   DeleteRegKey HKCU SOFTWARE\@Launcher_CommonName@
@@ -513,5 +519,22 @@ ${GetOptions} $R0 "/NoShortcuts" $R1
 ${IfNot} ${Errors}
   !insertmacro UnselectSection ${SM_SHORTCUTS}
   !insertmacro UnselectSection ${DESKTOP_SHORTCUTS}
+${Else}
+  ${If} ${FileExists} "$DESKTOP\@Launcher_DisplayName@.lnk"
+    !insertmacro SelectSection ${DESKTOP_SHORTCUTS}
+  ${EndIf}
+${EndIf}
+${GetOptions} $R0 "/AUTORUN" $R1
+${IfNot} ${Errors}
+  Sleep 400
+${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+${GetParameters} $R0
+${GetOptions} $R0 "/AUTORUN" $R1
+${IfNot} ${Errors}
+  SetOutPath "$INSTDIR"
+  ExecShell "" "$INSTDIR\@Launcher_APP_BINARY_NAME@.exe"
 ${EndIf}
 FunctionEnd
