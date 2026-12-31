@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
+#include "ui/themes/WinterOverlay.h"
 #include "ui/widgets/UiAnimations.h"
 
 namespace {
@@ -223,6 +224,7 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     m_joinButton->setFocusPolicy(Qt::NoFocus);
     connect(m_joinButton, &QPushButton::clicked, this, &ServerStatusCard::joinRequested);
     UiAnimations::installButtonHoverGlow(m_joinButton, 7.0, 140);
+    WinterOverlay::installSnowCap(m_joinButton, 4.2, 7.0);
     root->addWidget(m_joinButton);
 
     m_copyResetTimer = new QTimer(this);

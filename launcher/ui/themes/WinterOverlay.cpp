@@ -17,6 +17,7 @@
  */
 #include "WinterOverlay.h"
 
+#include <QLinearGradient>
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <algorithm>
@@ -34,21 +35,32 @@ struct FlakeSeed {
     qreal driftAmp;
     qreal driftFreq;
     int alpha;
+    int kind;  // 0 = crisp dot, 1 = soft bokeh puff, 2 = 6-point crystal snowflake
 };
 
-constexpr std::array<FlakeSeed, 24> kFlakes = {{
-    { 0.04, 0.12, 0.032, 1.3, 6.0, 0.55, 85 },  { 0.09, 0.64, 0.024, 1.0, 4.5, 0.48, 65 },
-    { 0.14, 0.35, 0.038, 1.7, 7.0, 0.62, 95 },  { 0.19, 0.81, 0.022, 1.1, 5.0, 0.44, 60 },
-    { 0.24, 0.20, 0.030, 1.4, 6.5, 0.52, 80 },  { 0.29, 0.52, 0.026, 1.0, 4.0, 0.50, 62 },
-    { 0.34, 0.74, 0.040, 1.8, 7.5, 0.65, 92 },  { 0.39, 0.08, 0.027, 1.2, 5.5, 0.47, 72 },
-    { 0.44, 0.43, 0.033, 1.5, 6.2, 0.58, 84 },  { 0.49, 0.89, 0.023, 1.0, 4.2, 0.42, 58 },
-    { 0.54, 0.28, 0.036, 1.6, 6.8, 0.60, 88 },  { 0.59, 0.61, 0.025, 1.1, 5.0, 0.46, 66 },
-    { 0.64, 0.15, 0.031, 1.4, 6.0, 0.53, 82 },  { 0.69, 0.48, 0.028, 1.2, 5.2, 0.49, 74 },
-    { 0.74, 0.83, 0.039, 1.7, 7.2, 0.63, 94 },  { 0.78, 0.33, 0.024, 1.0, 4.4, 0.45, 64 },
-    { 0.83, 0.69, 0.034, 1.5, 6.4, 0.57, 86 },  { 0.88, 0.11, 0.026, 1.1, 4.8, 0.50, 68 },
-    { 0.92, 0.55, 0.037, 1.6, 6.6, 0.61, 90 },  { 0.96, 0.24, 0.022, 1.0, 4.0, 0.43, 60 },
-    { 0.07, 0.92, 0.029, 1.3, 5.4, 0.54, 76 },  { 0.46, 0.18, 0.035, 1.5, 6.1, 0.59, 82 },
-    { 0.62, 0.77, 0.027, 1.2, 5.1, 0.48, 70 },  { 0.85, 0.40, 0.032, 1.4, 5.8, 0.55, 80 },
+constexpr std::array<FlakeSeed, 44> kFlakes = {{
+    { 0.03, 0.08, 0.036, 1.8, 7.0, 0.55, 210, 0 }, { 0.07, 0.44, 0.028, 1.3, 5.5, 0.48, 165, 0 },
+    { 0.11, 0.78, 0.042, 2.2, 8.0, 0.62, 225, 0 }, { 0.15, 0.22, 0.026, 4.8, 9.0, 0.36, 115, 1 },
+    { 0.19, 0.60, 0.033, 1.7, 6.5, 0.52, 195, 0 }, { 0.23, 0.14, 0.030, 5.2, 8.5, 0.42, 185, 2 },
+    { 0.27, 0.85, 0.038, 2.0, 7.5, 0.64, 215, 0 }, { 0.31, 0.38, 0.025, 1.4, 5.0, 0.45, 170, 0 },
+    { 0.35, 0.69, 0.032, 6.4, 9.5, 0.32, 98, 1 },  { 0.39, 0.05, 0.040, 2.1, 7.2, 0.58, 220, 0 },
+    { 0.43, 0.51, 0.027, 4.6, 8.0, 0.40, 175, 2 }, { 0.47, 0.92, 0.024, 1.3, 4.5, 0.44, 158, 0 },
+    { 0.51, 0.27, 0.035, 1.9, 6.8, 0.60, 212, 0 }, { 0.55, 0.63, 0.022, 7.0, 10.0, 0.30, 92, 1 },
+    { 0.59, 0.18, 0.031, 1.6, 6.0, 0.53, 190, 0 }, { 0.63, 0.74, 0.029, 5.6, 8.5, 0.46, 195, 2 },
+    { 0.67, 0.41, 0.037, 2.0, 7.2, 0.61, 218, 0 }, { 0.71, 0.09, 0.026, 1.3, 5.2, 0.49, 168, 0 },
+    { 0.75, 0.88, 0.033, 5.8, 9.0, 0.34, 108, 1 }, { 0.79, 0.32, 0.041, 2.2, 7.6, 0.65, 230, 0 },
+    { 0.83, 0.66, 0.028, 4.8, 7.5, 0.44, 180, 2 }, { 0.87, 0.21, 0.034, 1.8, 6.4, 0.57, 204, 0 },
+    { 0.91, 0.54, 0.025, 1.4, 4.8, 0.50, 162, 0 }, { 0.95, 0.81, 0.038, 2.1, 7.0, 0.62, 222, 0 },
+    { 0.05, 0.31, 0.021, 6.0, 8.8, 0.33, 95, 1 },  { 0.13, 0.53, 0.029, 4.4, 7.2, 0.47, 170, 2 },
+    { 0.21, 0.03, 0.037, 1.9, 6.6, 0.59, 205, 0 }, { 0.29, 0.76, 0.023, 5.2, 8.4, 0.35, 102, 1 },
+    { 0.37, 0.24, 0.035, 1.7, 6.1, 0.56, 198, 0 }, { 0.45, 0.82, 0.031, 5.0, 7.8, 0.43, 188, 2 },
+    { 0.53, 0.12, 0.024, 6.8, 9.6, 0.29, 88, 1 },  { 0.61, 0.47, 0.039, 2.0, 7.4, 0.63, 220, 0 },
+    { 0.69, 0.93, 0.027, 1.5, 5.4, 0.48, 174, 0 }, { 0.77, 0.16, 0.030, 5.4, 8.2, 0.41, 192, 2 },
+    { 0.85, 0.49, 0.022, 6.2, 9.0, 0.31, 96, 1 },  { 0.93, 0.29, 0.036, 1.8, 6.3, 0.55, 208, 0 },
+    { 0.09, 0.67, 0.032, 4.2, 7.0, 0.49, 176, 2 }, { 0.25, 0.46, 0.028, 1.5, 5.1, 0.46, 168, 0 },
+    { 0.41, 0.19, 0.034, 1.7, 6.2, 0.58, 200, 0 }, { 0.57, 0.71, 0.029, 1.6, 5.6, 0.51, 186, 0 },
+    { 0.73, 0.36, 0.033, 4.6, 7.6, 0.45, 182, 2 }, { 0.89, 0.79, 0.025, 5.4, 8.6, 0.34, 100, 1 },
+    { 0.17, 0.91, 0.035, 1.9, 6.5, 0.60, 212, 0 }, { 0.65, 0.04, 0.031, 1.6, 5.8, 0.54, 192, 0 },
 }};
 
 constexpr std::array<QRgb, 4> kBulbColors = {
@@ -58,7 +70,114 @@ constexpr std::array<QRgb, 4> kBulbColors = {
     0xff38bdf8,  // sky cyan
 };
 
+void drawCrystalSnowflake(QPainter* painter, const QPointF& center, qreal radius, qreal angleRad, const QColor& color)
+{
+    painter->save();
+    painter->translate(center);
+    painter->rotate(angleRad * 57.2957795);
+    painter->setPen(QPen(color, 1.05, Qt::SolidLine, Qt::RoundCap));
+    painter->setBrush(Qt::NoBrush);
+
+    for (int i = 0; i < 6; ++i) {
+        painter->rotate(60.0);
+        painter->drawLine(QPointF(0, 0), QPointF(0, -radius));
+        const qreal b1 = -radius * 0.62;
+        const qreal bl = radius * 0.28;
+        painter->drawLine(QPointF(0, b1), QPointF(-bl, b1 - bl * 0.75));
+        painter->drawLine(QPointF(0, b1), QPointF(bl, b1 - bl * 0.75));
+    }
+    painter->restore();
+}
+
+void drawSparkle(QPainter* painter, const QPointF& center, qreal size, const QColor& color)
+{
+    QPainterPath star;
+    const qreal inner = size * 0.24;
+    star.moveTo(center.x(), center.y() - size);
+    star.lineTo(center.x() + inner, center.y() - inner);
+    star.lineTo(center.x() + size, center.y());
+    star.lineTo(center.x() + inner, center.y() + inner);
+    star.lineTo(center.x(), center.y() + size);
+    star.lineTo(center.x() - inner, center.y() + inner);
+    star.lineTo(center.x() - size, center.y());
+    star.lineTo(center.x() - inner, center.y() - inner);
+    star.closeSubpath();
+
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(color);
+    painter->drawPath(star);
+}
+
+void drawPineCorner(QPainter* painter, qreal anchorX, qreal topY, qreal dirSign)
+{
+    painter->save();
+    painter->translate(anchorX, topY);
+    painter->scale(dirSign, 1.0);
+
+    QPainterPath sprig;
+    sprig.moveTo(-4, -2);
+    sprig.quadTo(34, 8, 72, 2);
+    sprig.quadTo(44, 16, 18, 22);
+    sprig.quadTo(4, 24, -4, 22);
+    sprig.closeSubpath();
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(QColor(17, 74, 56, 205));
+    painter->drawPath(sprig);
+
+    // Light snow dusting on the pine branch
+    QPainterPath pineSnow;
+    pineSnow.moveTo(-2, 0);
+    pineSnow.quadTo(20, 6, 48, 2);
+    pineSnow.quadTo(30, 10, -2, 8);
+    pineSnow.closeSubpath();
+    painter->setBrush(QColor(240, 249, 255, 195));
+    painter->drawPath(pineSnow);
+
+    // Tiny glossy ornaments
+    const auto drawOrnament = [painter](qreal x, qreal y, qreal r, const QColor& body) {
+        QRadialGradient grad(QPointF(x - r * 0.3, y - r * 0.3), r * 1.4);
+        grad.setColorAt(0.0, body.lighter(130));
+        grad.setColorAt(1.0, body.darker(115));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(grad);
+        painter->drawEllipse(QPointF(x, y), r, r);
+        painter->setBrush(QColor(255, 255, 255, 200));
+        painter->drawEllipse(QPointF(x - r * 0.32, y - r * 0.32), r * 0.28, r * 0.28);
+    };
+
+    drawOrnament(28.0, 15.0, 3.8, QColor(251, 191, 36));
+    drawOrnament(50.0, 11.0, 3.0, dirSign > 0.0 ? QColor(125, 211, 252) : QColor(244, 63, 94));
+
+    painter->restore();
+}
+
 }  // namespace
+
+void paintAmbientGlow(QPainter* painter, const QRect& rect)
+{
+    if (!painter || rect.isEmpty()) {
+        return;
+    }
+    const qreal w = rect.width();
+    const qreal h = rect.height();
+
+    painter->save();
+    painter->setPen(Qt::NoPen);
+
+    QRadialGradient frostTop(QPointF(rect.left() + w * 0.25, rect.top() + h * 0.02), w * 0.55);
+    frostTop.setColorAt(0.0, QColor(56, 189, 248, 38));
+    frostTop.setColorAt(1.0, QColor(10, 15, 26, 0));
+    painter->setBrush(frostTop);
+    painter->drawRect(rect);
+
+    QRadialGradient warmHalo(QPointF(rect.left() + w * 0.78, rect.top() + h * 0.36), std::min(w, h) * 0.44);
+    warmHalo.setColorAt(0.0, QColor(251, 191, 36, 30));
+    warmHalo.setColorAt(1.0, QColor(10, 15, 26, 0));
+    painter->setBrush(warmHalo);
+    painter->drawRect(rect);
+
+    painter->restore();
+}
 
 void paintSnow(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool animate)
 {
@@ -71,16 +190,122 @@ void paintSnow(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool an
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
-    painter->setPen(Qt::NoPen);
 
     for (const FlakeSeed& f : kFlakes) {
         const qreal yFrac = std::fmod(f.yOffset + t * f.speed, 1.0);
         const qreal x = rect.left() + f.xFrac * w + (animate ? std::sin(t * f.driftFreq + f.yOffset * 10.0) * f.driftAmp : 0.0);
         const qreal y = rect.top() + yFrac * h;
-        const int alpha = animate ? f.alpha : (f.alpha / 2);
-        painter->setBrush(QColor(224, 242, 254, alpha));
-        painter->drawEllipse(QPointF(x, y), f.radius, f.radius);
+        const int alpha = animate ? f.alpha : static_cast<int>(f.alpha * 0.75);
+
+        if (f.kind == 1) {
+            QRadialGradient g(QPointF(x, y), f.radius);
+            g.setColorAt(0.0, QColor(240, 249, 255, alpha));
+            g.setColorAt(1.0, QColor(224, 242, 254, 0));
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(g);
+            painter->drawEllipse(QPointF(x, y), f.radius, f.radius);
+        } else if (f.kind == 2) {
+            const qreal rot = animate ? (t * 0.45 * (f.yOffset > 0.5 ? 1.0 : -1.0) + f.yOffset * 6.0) : f.yOffset * 6.0;
+            drawCrystalSnowflake(painter, QPointF(x, y), f.radius, rot, QColor(240, 249, 255, alpha));
+        } else {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(248, 250, 252, alpha));
+            painter->drawEllipse(QPointF(x, y), f.radius, f.radius);
+        }
     }
+
+    const qreal p1 = animate ? (0.45 + 0.55 * (0.5 + 0.5 * std::sin(t * 1.9))) : 0.78;
+    const qreal p2 = animate ? (0.40 + 0.60 * (0.5 + 0.5 * std::sin(t * 2.3 + 1.8))) : 0.70;
+    const qreal p3 = animate ? (0.38 + 0.62 * (0.5 + 0.5 * std::sin(t * 1.7 + 3.4))) : 0.62;
+    drawSparkle(painter, QPointF(rect.left() + w * 0.86, rect.top() + h * 0.25), 5.8 * (0.85 + 0.20 * p1), QColor(253, 230, 138, static_cast<int>(215 * p1)));
+    drawSparkle(painter, QPointF(rect.left() + w * 0.67, rect.top() + h * 0.20), 4.6 * (0.85 + 0.20 * p2), QColor(186, 230, 253, static_cast<int>(205 * p2)));
+    drawSparkle(painter, QPointF(rect.left() + w * 0.90, rect.top() + h * 0.52), 4.4 * (0.85 + 0.20 * p3), QColor(251, 191, 36, static_cast<int>(195 * p3)));
+
+    painter->restore();
+}
+
+void paintSnowDrift(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool animate)
+{
+    if (!painter || rect.width() < 120 || rect.height() < 120) {
+        return;
+    }
+
+    // Matte powdery snowbanks accumulating gently over ~18s, deeper toward left/right edges
+    const qreal accum = animate ? std::clamp(0.66 + 0.34 * (phaseSeconds / 18.0), 0.66, 1.0) : 0.94;
+    const qreal left = rect.left();
+    const qreal right = rect.right() + 1.0;
+    const qreal bottom = rect.bottom() + 1.0;
+    const qreal w = right - left;
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+
+    // Back snow ridge: higher in corners for natural framing, neutral overcast shadow tone
+    const qreal backH = 44.0 * accum;
+    QPainterPath backPath;
+    backPath.moveTo(left, bottom);
+    backPath.lineTo(left, bottom - backH * 1.08);
+    backPath.cubicTo(left + w * 0.14, bottom - backH * 1.16, left + w * 0.28, bottom - backH * 0.46, left + w * 0.46, bottom - backH * 0.58);
+    backPath.cubicTo(left + w * 0.66, bottom - backH * 0.72, left + w * 0.84, bottom - backH * 0.52, right, bottom - backH * 1.02);
+    backPath.lineTo(right, bottom);
+    backPath.closeSubpath();
+
+    QLinearGradient backGrad(0.0, bottom - backH * 1.18, 0.0, bottom);
+    backGrad.setColorAt(0.0, QColor(226, 234, 242, 255));
+    backGrad.setColorAt(1.0, QColor(192, 204, 218, 255));
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(backGrad);
+    painter->drawPath(backPath);
+
+    // Front snowbank: bright dry matte snow with soft gentle slopes
+    const qreal frontH = 29.0 * accum;
+    QPainterPath frontPath;
+    frontPath.moveTo(left, bottom);
+    frontPath.lineTo(left, bottom - frontH * 1.02);
+    frontPath.cubicTo(left + w * 0.13, bottom - frontH * 1.18, left + w * 0.27, bottom - frontH * 0.62, left + w * 0.45, bottom - frontH * 0.80);
+    frontPath.cubicTo(left + w * 0.64, bottom - frontH * 0.98, left + w * 0.80, bottom - frontH * 0.60, right, bottom - frontH * 0.96);
+    frontPath.lineTo(right, bottom);
+    frontPath.closeSubpath();
+
+    QLinearGradient frontGrad(0.0, bottom - frontH * 1.2, 0.0, bottom);
+    frontGrad.setColorAt(0.0, QColor(248, 250, 253, 255));
+    frontGrad.setColorAt(0.55, QColor(234, 240, 246, 255));
+    frontGrad.setColorAt(1.0, QColor(206, 216, 228, 255));
+    painter->setBrush(frontGrad);
+    painter->drawPath(frontPath);
+
+    // Crisp dry snow crest highlight (subtle matte white edge, not glossy)
+    QPainterPath frontCrest;
+    frontCrest.moveTo(left, bottom - frontH * 1.02);
+    frontCrest.cubicTo(left + w * 0.13, bottom - frontH * 1.18, left + w * 0.27, bottom - frontH * 0.62, left + w * 0.45, bottom - frontH * 0.80);
+    frontCrest.cubicTo(left + w * 0.64, bottom - frontH * 0.98, left + w * 0.80, bottom - frontH * 0.60, right, bottom - frontH * 0.96);
+    painter->setPen(QPen(QColor(255, 255, 255, 200), 1.0));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawPath(frontCrest);
+
+    // Fine matte snow grain + sparse tiny crystalline glints clipped inside the front bank
+    painter->save();
+    painter->setClipPath(frontPath);
+    painter->setPen(Qt::NoPen);
+    for (int i = 0; i < 84; ++i) {
+        const qreal fx = left + std::fmod(i * 31.7, w);
+        const qreal fy = bottom - frontH * (0.10 + std::fmod(i * 0.173, 0.84));
+        const bool bright = (i % 2 == 0);
+        painter->setBrush(bright ? QColor(255, 255, 255, 195) : QColor(186, 198, 214, 145));
+        const qreal r = (i % 4 == 0) ? 1.4 : 0.9;
+        painter->drawEllipse(QPointF(fx, fy), r, r);
+    }
+    // Soft crystalline sparkles on snow
+    const qreal twinkleA = animate ? (0.5 + 0.5 * std::sin(phaseSeconds * 2.2)) : 0.75;
+    const qreal twinkleB = animate ? (0.5 + 0.5 * std::sin(phaseSeconds * 1.8 + 2.1)) : 0.65;
+    drawSparkle(painter, QPointF(left + w * 0.16, bottom - frontH * 0.64), 2.8, QColor(255, 255, 255, static_cast<int>(150 + 85 * twinkleA)));
+    drawSparkle(painter, QPointF(left + w * 0.44, bottom - frontH * 0.52), 2.4, QColor(255, 255, 255, static_cast<int>(140 + 80 * twinkleB)));
+    drawSparkle(painter, QPointF(left + w * 0.83, bottom - frontH * 0.58), 2.7, QColor(255, 255, 255, static_cast<int>(145 + 85 * twinkleA)));
+    painter->restore();
+
+    // Subtle grounding hairline against status bar
+    painter->setPen(QPen(QColor(172, 186, 204, 175), 1.0));
+    painter->drawLine(QPointF(left, bottom - 0.5), QPointF(right, bottom - 0.5));
 
     painter->restore();
 }
@@ -100,48 +325,58 @@ void paintGarland(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
 
-    // Subtle wire along the very top edge
     QPainterPath wire;
     wire.moveTo(left, top + 1.5);
     for (int i = 0; i < segments; ++i) {
         const qreal x0 = left + i * segW;
         const qreal xMid = x0 + segW * 0.5;
         const qreal x1 = x0 + segW;
-        wire.quadTo(xMid, top + 11.5, x1, top + 1.5);
+        wire.quadTo(xMid, top + 12.0, x1, top + 1.5);
     }
-    painter->setPen(QPen(QColor(148, 163, 184, 78), 1.1));
+    painter->setPen(QPen(QColor(148, 163, 184, 96), 1.2));
     painter->setBrush(Qt::NoBrush);
     painter->drawPath(wire);
 
-    // Small glowing bulbs evenly spaced along the wire
-    const int bulbCount = std::clamp(static_cast<int>(width / 68.0), 6, 18);
+    const int bulbCount = std::clamp(static_cast<int>(width / 66.0), 6, 18);
     for (int i = 0; i < bulbCount; ++i) {
         const qreal globalFrac = (static_cast<qreal>(i) + 0.5) / bulbCount;
         const qreal x = left + globalFrac * width;
         const qreal localPos = std::fmod(x - left, segW) / segW;
-        // Quadratic Bezier y(u) with y0 = y1 = 1.5, yCtrl = 11.5
-        const qreal yWire = top + 1.5 + 2.0 * localPos * (1.0 - localPos) * 10.0;
-        const qreal yBulb = yWire + 3.0;
+        const qreal yWire = top + 1.5 + 2.0 * localPos * (1.0 - localPos) * 10.5;
 
         const QColor c(kBulbColors[static_cast<size_t>(i) % kBulbColors.size()]);
-        const qreal pulse = animate ? (0.76 + 0.24 * std::sin(phaseSeconds * 2.1 + i * 0.9)) : 0.90;
+        const qreal pulse = animate ? (0.76 + 0.24 * std::sin(phaseSeconds * 2.1 + i * 0.9)) : 0.92;
 
-        QRadialGradient glow(QPointF(x, yBulb), 8.5);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(QColor(100, 116, 139, 230));
+        painter->drawRoundedRect(QRectF(x - 1.5, yWire - 0.5, 3.0, 2.8), 0.7, 0.7);
+
+        const qreal yBulb = yWire + 5.6;
+        QRadialGradient glow(QPointF(x, yBulb), 10.5);
         QColor gInner = c;
-        gInner.setAlpha(static_cast<int>(78 * pulse));
+        gInner.setAlpha(static_cast<int>(88 * pulse));
         QColor gOuter = c;
         gOuter.setAlpha(0);
         glow.setColorAt(0.0, gInner);
         glow.setColorAt(1.0, gOuter);
-        painter->setPen(Qt::NoPen);
         painter->setBrush(glow);
-        painter->drawEllipse(QPointF(x, yBulb), 8.5, 8.5);
+        painter->drawEllipse(QPointF(x, yBulb), 10.5, 10.5);
 
+        QPainterPath bulb;
+        bulb.moveTo(x, yWire + 1.8);
+        bulb.cubicTo(x + 3.6, yWire + 4.0, x + 3.0, yWire + 8.6, x, yWire + 9.4);
+        bulb.cubicTo(x - 3.0, yWire + 8.6, x - 3.6, yWire + 4.0, x, yWire + 1.8);
         QColor core = c;
-        core.setAlpha(static_cast<int>(245 * pulse));
+        core.setAlpha(static_cast<int>(248 * pulse));
         painter->setBrush(core);
-        painter->drawEllipse(QPointF(x, yBulb), 2.3, 2.3);
+        painter->drawPath(bulb);
+
+        painter->setBrush(QColor(255, 255, 255, static_cast<int>(185 * pulse)));
+        painter->drawEllipse(QPointF(x - 0.9, yWire + 4.5), 0.85, 0.85);
     }
+
+    drawPineCorner(painter, left, top, 1.0);
+    drawPineCorner(painter, left + width, top, -1.0);
 
     painter->restore();
 }

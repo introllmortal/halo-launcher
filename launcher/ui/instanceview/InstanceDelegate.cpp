@@ -35,6 +35,9 @@
 
 #include "InstanceDelegate.h"
 
+#include "ui/themes/SeasonalTheme.h"
+#include "ui/themes/WinterOverlay.h"
+
 #include <QApplication>
 #include <QIcon>
 #include <QKeyEvent>
@@ -388,6 +391,10 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
 
     drawCardProgressBar(painter, cardRect, accent, index.data(InstanceViewRoles::ProgressValueRole).toInt(),
                         index.data(InstanceViewRoles::ProgressMaximumRole).toInt());
+
+    if (SeasonalTheme::isWinterThemeActive()) {
+        WinterOverlay::paintSnowCap(painter, cardRect, 6.2, kCardRadius);
+    }
 
     painter->restore();
 }

@@ -952,6 +952,7 @@ SET(LAUNCHER_SOURCES
     ui/themes/SeasonalTheme.h
     ui/themes/WinterOverlay.cpp
     ui/themes/WinterOverlay.h
+    ui/themes/WinterSnowCap.cpp
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
     ui/themes/HintOverrideProxyStyle.cpp

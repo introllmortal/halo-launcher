@@ -34,6 +34,7 @@
 
 #include "Application.h"
 #include "BaseInstance.h"
+#include "ui/themes/WinterOverlay.h"
 #include "ui/widgets/InstanceHeroHeader.h"
 #include "ui/widgets/ServerStatusCard.h"
 #include "ui/widgets/UiAnimations.h"
@@ -271,6 +272,7 @@ void InstanceInspector::buildDetailsPage()
             }
         });
         UiAnimations::installButtonHoverGlow(m_playButton, 8.0, 140);
+        WinterOverlay::installSnowCap(m_playButton, 4.8, 7.0);
         layout->addWidget(m_playButton);
     }
 
@@ -290,6 +292,7 @@ void InstanceInspector::buildDetailsPage()
     layout->addWidget(m_quickJoinButton);
 
     m_serverCard = new ServerStatusCard(detailsPage);
+    WinterOverlay::installSnowCap(m_serverCard, 6.2, 9.0);
     m_serverCard->setSwitcherMenu(m_quickJoinMenu);
     connect(m_serverCard, &ServerStatusCard::joinRequested, this, &InstanceInspector::triggerQuickJoin);
     connect(m_serverCard, &ServerStatusCard::refreshRequested, this, [this]() { startQuickJoinPing(true); });
@@ -301,6 +304,7 @@ void InstanceInspector::buildDetailsPage()
         makePanelPushButton(QStringLiteral("checkupdate"), QStringLiteral("inspectorUpdateButton"), nullptr, detailsPage);
     connect(m_updatePackButton, &QPushButton::clicked, this, &InstanceInspector::updatePackRequested);
     UiAnimations::installButtonHoverGlow(m_updatePackButton, 7.0, 140);
+    WinterOverlay::installSnowCap(m_updatePackButton, 3.8, 7.0);
     layout->addWidget(m_updatePackButton);
 
     m_rollbackButton =

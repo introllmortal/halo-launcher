@@ -211,8 +211,8 @@ void InstanceView::updateScrollbar()
         verticalScrollBar()->setRange(0, 0);
     } else {
         int totalHeight = 0;
-        // leave vertical room for the top garland bulbs and glow when Halo Winter is active
-        totalHeight += SeasonalTheme::isWinterThemeActive() ? (m_categoryMargin + 10) : m_categoryMargin;
+        // leave vertical room for the top garland bulbs, corner sprigs, and glow when Halo Winter is active
+        totalHeight += SeasonalTheme::isWinterThemeActive() ? (m_categoryMargin + 18) : m_categoryMargin;
         int itemScroll = 0;
         for (auto category : m_groups) {
             category->m_verticalPosition = totalHeight;
@@ -580,11 +580,15 @@ void InstanceView::paintEvent(QPaintEvent* event)
 
     QPainter painter(this->viewport());
 
+    const bool winterActive = SeasonalTheme::isWinterThemeActive();
+    if (winterActive) {
+        WinterOverlay::paintAmbientGlow(&painter, this->viewport()->rect());
+    }
+
     if (m_cat) {
         m_cat->paint(&painter, this->viewport()->rect());
     }
 
-    const bool winterActive = SeasonalTheme::isWinterThemeActive();
     if (winterActive) {
         WinterOverlay::paintSnow(&painter, this->viewport()->rect(), m_winterPhaseSeconds, UiAnimations::animationsEnabled());
     }
@@ -704,6 +708,7 @@ void InstanceView::paintEvent(QPaintEvent* event)
     }
 
     if (winterActive) {
+        WinterOverlay::paintSnowDrift(&painter, this->viewport()->rect(), m_winterPhaseSeconds, UiAnimations::animationsEnabled());
         WinterOverlay::paintGarland(&painter, this->viewport()->rect(), m_winterPhaseSeconds, UiAnimations::animationsEnabled());
     }
 

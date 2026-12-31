@@ -19,13 +19,28 @@
 
 #include <QPainter>
 #include <QRect>
+#include <QRectF>
+
+class QWidget;
 
 namespace WinterOverlay {
 
-/// Draws subtle drifting snowflakes behind instance cards (static frost specks when animate == false).
+/// Draws soft frost and warm amber ambient glow behind the instance view content.
+void paintAmbientGlow(QPainter* painter, const QRect& rect);
+
+/// Draws two-layer falling snowflakes with soft bokeh and subtle sparkles (static when animate == false).
 void paintSnow(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool animate);
 
-/// Draws a delicate fairy-light garland along the top edge of the main instance view.
+/// Draws an accumulating scalloped snowdrift along the bottom edge of the instance view.
+void paintSnowDrift(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool animate);
+
+/// Draws teardrop fairy lights with corner pine sprigs along the top edge of the main instance view.
 void paintGarland(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool animate);
+
+/// Draws a snug snow cap that hugs the top rounded corners and edge of a card or button.
+void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx = 6.0, qreal cornerRadius = 8.0);
+
+/// Attaches a mouse-transparent snow-cap overlay child widget that hugs the target's top corners.
+void installSnowCap(QWidget* target, qreal heightPx = 5.5, qreal cornerRadius = 7.0);
 
 }  // namespace WinterOverlay
