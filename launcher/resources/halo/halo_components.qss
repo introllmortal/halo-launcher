@@ -59,7 +59,7 @@ QScrollArea#inspectorDetailsScroll QScrollBar::sub-line:vertical {
     border: none;
     padding: 0px;
     font-size: 11px;
-    text-align: right;
+    text-align: left;
 }
 #serverCardIpButton:hover {
     color: #bae6fd;

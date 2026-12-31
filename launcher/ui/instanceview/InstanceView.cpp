@@ -211,8 +211,8 @@ void InstanceView::updateScrollbar()
         verticalScrollBar()->setRange(0, 0);
     } else {
         int totalHeight = 0;
-        // top margin
-        totalHeight += m_categoryMargin;
+        // leave vertical room for the top garland bulbs and glow when Halo Winter is active
+        totalHeight += SeasonalTheme::isWinterThemeActive() ? (m_categoryMargin + 10) : m_categoryMargin;
         int itemScroll = 0;
         for (auto category : m_groups) {
             category->m_verticalPosition = totalHeight;
@@ -708,8 +708,13 @@ void InstanceView::paintEvent(QPaintEvent* event)
     }
 
     if (anyVisibleStatusPulse != m_hasVisibleStatusPulse || winterActive != m_winterOverlayActive) {
+        const bool winterChanged = (winterActive != m_winterOverlayActive);
         m_hasVisibleStatusPulse = anyVisibleStatusPulse;
         m_winterOverlayActive = winterActive;
+        if (winterChanged) {
+            updateScrollbar();
+            m_geometryCache.clear();
+        }
         ensureAnimationTimerState();
     }
 

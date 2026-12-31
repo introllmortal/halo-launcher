@@ -175,6 +175,17 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     headerRow->addLayout(infoCol, 1);
     root->addLayout(headerRow);
 
+    m_ipButton = new QPushButton(this);
+    m_ipButton->setObjectName(QStringLiteral("serverCardIpButton"));
+    m_ipButton->setMinimumWidth(0);
+    m_ipButton->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_ipButton->setFixedHeight(16);
+    m_ipButton->setFlat(true);
+    m_ipButton->setCursor(Qt::PointingHandCursor);
+    m_ipButton->setFocusPolicy(Qt::NoFocus);
+    connect(m_ipButton, &QPushButton::clicked, this, &ServerStatusCard::copyAddressToClipboard);
+    root->addWidget(m_ipButton);
+
     auto* statsRow = new QHBoxLayout();
     statsRow->setSpacing(6);
 
@@ -184,16 +195,6 @@ ServerStatusCard::ServerStatusCard(QWidget* parent) : QFrame(parent)
     m_playersLabel->setFixedHeight(16);
     statsRow->addWidget(m_playersLabel, 0);
     statsRow->addStretch(1);
-
-    m_ipButton = new QPushButton(this);
-    m_ipButton->setObjectName(QStringLiteral("serverCardIpButton"));
-    m_ipButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    m_ipButton->setFixedHeight(16);
-    m_ipButton->setFlat(true);
-    m_ipButton->setCursor(Qt::PointingHandCursor);
-    m_ipButton->setFocusPolicy(Qt::NoFocus);
-    connect(m_ipButton, &QPushButton::clicked, this, &ServerStatusCard::copyAddressToClipboard);
-    statsRow->addWidget(m_ipButton, 0);
     root->addLayout(statsRow);
 
     m_capacityBar = new QProgressBar(this);
@@ -381,6 +382,17 @@ void ServerStatusCard::updateElidedText()
         m_motdLabel->setText(m_motdLabel->fontMetrics().elidedText(m_lastPing.motd, Qt::ElideRight, motdWidthAvail));
         m_motdLabel->setToolTip(m_lastPing.motd);
     }
+
+    const QString addr = displayServerAddress();
+    m_ipButton->setVisible(!addr.isEmpty());
+    if (!addr.isEmpty()) {
+        m_ipButton->setToolTip(QStringLiteral("%1\n%2").arg(addr, tr("Click to copy server address")));
+        if (!m_showingCopied) {
+            const int fallbackWidth = std::max(120, width() - 24);
+            const int ipWidthAvail = m_ipButton->width() > 30 ? m_ipButton->width() : fallbackWidth;
+            m_ipButton->setText(m_ipButton->fontMetrics().elidedText(addr, Qt::ElideRight, ipWidthAvail));
+        }
+    }
 }
 
 void ServerStatusCard::updateStatusVisuals()
@@ -438,10 +450,6 @@ void ServerStatusCard::updateStatusVisuals()
 
     if (m_showingCopied) {
         m_ipButton->setText(tr("Copied") + QString::fromUtf8(" \u2713"));
-    } else {
-        const QString addr = displayServerAddress();
-        const int ipWidthAvail = m_ipButton->width() > 30 ? (m_ipButton->width() - 12) : 110;
-        m_ipButton->setText(m_ipButton->fontMetrics().elidedText(addr, Qt::ElideRight, ipWidthAvail));
     }
 
     updateGeometry();

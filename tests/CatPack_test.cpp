@@ -54,7 +54,7 @@ class CatPackTest : public QObject {
         QCOMPARE(kitteh.path(QDate(2027, 6, 1)), QStringLiteral(":/backgrounds/kitteh-summer"));
         QCOMPARE(kitteh.path(QDate(2027, 6, 12)), QStringLiteral(":/backgrounds/kitteh-russia"));
         QCOMPARE(kitteh.path(QDate(2027, 8, 31)), QStringLiteral(":/backgrounds/kitteh-summer"));
-        QCOMPARE(kitteh.path(QDate(2027, 9, 1)), QStringLiteral(":/backgrounds/kitteh"));
+        QCOMPARE(kitteh.path(QDate(2027, 9, 1)), QStringLiteral(":/backgrounds/kitteh-autumn"));
         QCOMPARE(kitteh.path(QDate(2027, 10, 18)), QStringLiteral(":/backgrounds/kitteh-bday"));
         QCOMPARE(kitteh.path(QDate(2027, 10, 31)), QStringLiteral(":/backgrounds/kitteh-spooky"));
 
