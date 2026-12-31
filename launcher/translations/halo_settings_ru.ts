@@ -69,6 +69,8 @@
     <message><source>Hide cat button</source><translation>Скрыть кнопку с котом</translation></message>
     <message><source>Animate cards, smooth scrolling, and panel transitions.</source><translation>Анимация карточек сборок, плавная прокрутка и переходы вкладок.</translation></message>
     <message><source>Enable UI animations</source><translation>Включить анимации интерфейса</translation></message>
+    <message><source>Automatically switch Halo Dark to Halo Winter from Dec 20 to Jan 14.</source><translation>Автоматически включать тему Halo Зима с 20 декабря по 14 января.</translation></message>
+    <message><source>Enable seasonal holiday theme</source><translation>Включить сезонную праздничную тему</translation></message>
     <message><source>Console Font:</source><translation>Шрифт консоли:</translation></message>
     <message><source>Cat Opacity</source><translation>Прозрачность кота</translation></message>
     <message><source>Opaque</source><translation>Непрозрачно</translation></message>
@@ -81,6 +83,11 @@
     <message><source>%1 version: %2
 </source><translation>%1 версия: %2
 </translation></message>
+</context>
+<context>
+    <name>HaloWinterTheme</name>
+    <message><source>Halo Winter</source><translation>Halo Зима</translation></message>
+    <message><source>Seasonal winter indigo theme with frost cyan and warm gold accents.</source><translation>Сезонная зимняя тема с морозным цианом и тёплыми золотыми акцентами.</translation></message>
 </context>
 <context>
     <name>JavaPage</name>

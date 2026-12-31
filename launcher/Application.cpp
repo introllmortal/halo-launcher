@@ -692,6 +692,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("HaloModernUiMigrated", false);
         m_settings->registerSetting("HaloLinearIconsMigrated", false);
         m_settings->registerSetting("EnableUiAnimations", true);
+        m_settings->registerSetting("SeasonalThemeEnabled", true);
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
         m_settings->registerSetting("CatButtonVisible", true);
         m_settings->registerSetting("EnableDiscordRichPresence", true);

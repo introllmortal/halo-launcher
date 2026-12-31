@@ -58,6 +58,7 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
         m_ui->catPackComboBox->hide();
         m_ui->catPackFolder->hide();
         m_ui->enableAnimationsCheckBox->hide();
+        m_ui->seasonalThemeCheckBox->hide();
         m_ui->settingsBox->hide();
         m_ui->consolePreview->hide();
         m_ui->catPreview->hide();
@@ -106,6 +107,12 @@ void AppearanceWidget::applySettings()
     settings->set("CatFit", catFit == 0 ? "fit" : catFit == 1 ? "fill" : "strech");
     settings->set("CatButtonVisible", !m_ui->hideCatButtonCheckBox->isChecked());
     settings->set("EnableUiAnimations", m_ui->enableAnimationsCheckBox->isChecked());
+    const bool prevSeasonal = settings->get("SeasonalThemeEnabled").toBool();
+    const bool newSeasonal = m_ui->seasonalThemeCheckBox->isChecked();
+    settings->set("SeasonalThemeEnabled", newSeasonal);
+    if (prevSeasonal != newSeasonal) {
+        APPLICATION->themeManager()->applyCurrentlySelectedTheme();
+    }
 }
 
 void AppearanceWidget::loadSettings()
@@ -128,6 +135,7 @@ void AppearanceWidget::loadSettings()
     m_ui->catFitComboBox->setCurrentIndex(catFit == "fit" ? 0 : catFit == "fill" ? 1 : 2);
     m_ui->hideCatButtonCheckBox->setChecked(!settings->get("CatButtonVisible").toBool());
     m_ui->enableAnimationsCheckBox->setChecked(settings->get("EnableUiAnimations").toBool());
+    m_ui->seasonalThemeCheckBox->setChecked(settings->get("SeasonalThemeEnabled").toBool());
 }
 
 void AppearanceWidget::retranslateUi()

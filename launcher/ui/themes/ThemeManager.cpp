@@ -31,6 +31,8 @@
 #include "ui/themes/CustomTheme.h"
 #include "ui/themes/DarkTheme.h"
 #include "ui/themes/HaloTheme.h"
+#include "ui/themes/HaloWinterTheme.h"
+#include "ui/themes/SeasonalTheme.h"
 #include "ui/themes/SystemTheme.h"
 
 #include <QGuiApplication>
@@ -151,6 +153,7 @@ void ThemeManager::initializeWidgets()
 {
     themeDebugLog() << "<> Initializing Widget Themes";
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<HaloTheme>());
+    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<HaloWinterTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<SystemTheme>(m_defaultStyle, m_defaultPalette, true));
     auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;
@@ -302,6 +305,7 @@ void ThemeManager::applyCurrentlySelectedTheme(bool initial)
     if (applicationTheme == "") {
         applicationTheme = m_defaultStyle;
     }
+    applicationTheme = SeasonalTheme::effectiveApplicationThemeId(applicationTheme);
     setApplicationTheme(applicationTheme, initial);
     themeDebugLog() << "<> Application theme set.";
 }

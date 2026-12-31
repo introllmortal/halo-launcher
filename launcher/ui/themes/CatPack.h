@@ -55,6 +55,7 @@ class BasicCatPack : public CatPack {
     virtual QString id() const override { return m_id; }
     virtual QString name() const override { return m_name; }
     virtual QString path() const override;
+    QString path(QDate now) const;
 
    protected:
     QString m_id;

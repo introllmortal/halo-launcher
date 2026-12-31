@@ -946,6 +946,12 @@ SET(LAUNCHER_SOURCES
     ui/themes/DarkTheme.h
     ui/themes/HaloTheme.cpp
     ui/themes/HaloTheme.h
+    ui/themes/HaloWinterTheme.cpp
+    ui/themes/HaloWinterTheme.h
+    ui/themes/SeasonalTheme.cpp
+    ui/themes/SeasonalTheme.h
+    ui/themes/WinterOverlay.cpp
+    ui/themes/WinterOverlay.h
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
     ui/themes/HintOverrideProxyStyle.cpp

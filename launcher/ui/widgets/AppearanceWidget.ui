@@ -151,6 +151,16 @@
           </property>
          </widget>
         </item>
+        <item row="6" column="2">
+         <widget class="QCheckBox" name="seasonalThemeCheckBox">
+          <property name="toolTip">
+           <string>Automatically switch Halo Dark to Halo Winter from Dec 20 to Jan 14.</string>
+          </property>
+          <property name="text">
+           <string>Enable seasonal holiday theme</string>
+          </property>
+         </widget>
+        </item>
        </layout>
       </item>
      </layout>

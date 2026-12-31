@@ -33,6 +33,36 @@ class CatPackTest : public QObject {
             QFAIL(e.cause().toLatin1());
         }
     }
+    void test_russianHolidayDates()
+    {
+        Q_INIT_RESOURCE(backgrounds);
+        BasicCatPack kitteh(QStringLiteral("kitteh"));
+
+        QCOMPARE(kitteh.path(QDate(2026, 12, 19)), QStringLiteral(":/backgrounds/kitteh"));
+        QCOMPARE(kitteh.path(QDate(2026, 12, 20)), QStringLiteral(":/backgrounds/kitteh-xmas"));
+        QCOMPARE(kitteh.path(QDate(2026, 12, 30)), QStringLiteral(":/backgrounds/kitteh-xmas"));
+        QCOMPARE(kitteh.path(QDate(2026, 12, 31)), QStringLiteral(":/backgrounds/kitteh-xmas"));
+        QCOMPARE(kitteh.path(QDate(2027, 1, 1)), QStringLiteral(":/backgrounds/kitteh-xmas"));
+        QCOMPARE(kitteh.path(QDate(2027, 1, 7)), QStringLiteral(":/backgrounds/kitteh-xmas"));
+        QCOMPARE(kitteh.path(QDate(2027, 1, 14)), QStringLiteral(":/backgrounds/kitteh-xmas"));
+        QCOMPARE(kitteh.path(QDate(2027, 1, 15)), QStringLiteral(":/backgrounds/kitteh"));
+
+        QCOMPARE(kitteh.path(QDate(2027, 2, 14)), QStringLiteral(":/backgrounds/kitteh-valentine"));
+        QCOMPARE(kitteh.path(QDate(2027, 3, 8)), QStringLiteral(":/backgrounds/kitteh-spring"));
+        QCOMPARE(kitteh.path(QDate(2027, 4, 12)), QStringLiteral(":/backgrounds/kitteh-space"));
+        QCOMPARE(kitteh.path(QDate(2027, 5, 31)), QStringLiteral(":/backgrounds/kitteh"));
+        QCOMPARE(kitteh.path(QDate(2027, 6, 1)), QStringLiteral(":/backgrounds/kitteh-summer"));
+        QCOMPARE(kitteh.path(QDate(2027, 6, 12)), QStringLiteral(":/backgrounds/kitteh-russia"));
+        QCOMPARE(kitteh.path(QDate(2027, 8, 31)), QStringLiteral(":/backgrounds/kitteh-summer"));
+        QCOMPARE(kitteh.path(QDate(2027, 9, 1)), QStringLiteral(":/backgrounds/kitteh"));
+        QCOMPARE(kitteh.path(QDate(2027, 10, 18)), QStringLiteral(":/backgrounds/kitteh-bday"));
+        QCOMPARE(kitteh.path(QDate(2027, 10, 31)), QStringLiteral(":/backgrounds/kitteh-spooky"));
+
+        // Non-kitteh pack falls back cleanly when holiday asset is absent
+        BasicCatPack rory(QStringLiteral("rory"));
+        QCOMPARE(rory.path(QDate(2027, 4, 12)), QStringLiteral(":/backgrounds/rory"));
+        QCOMPARE(rory.path(QDate(2027, 6, 15)), QStringLiteral(":/backgrounds/rory"));
+    }
 };
 
 QTEST_GUILESS_MAIN(CatPackTest)

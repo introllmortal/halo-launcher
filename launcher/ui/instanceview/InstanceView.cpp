@@ -54,7 +54,9 @@
 #include "BaseInstance.h"
 #include "VisualGroup.h"
 #include "ui/themes/CatPainter.h"
+#include "ui/themes/SeasonalTheme.h"
 #include "ui/themes/ThemeManager.h"
+#include "ui/themes/WinterOverlay.h"
 #include "ui/widgets/UiAnimations.h"
 
 #include <Application.h>
@@ -582,6 +584,11 @@ void InstanceView::paintEvent(QPaintEvent* event)
         m_cat->paint(&painter, this->viewport()->rect());
     }
 
+    const bool winterActive = SeasonalTheme::isWinterThemeActive();
+    if (winterActive) {
+        WinterOverlay::paintSnow(&painter, this->viewport()->rect(), m_winterPhaseSeconds, UiAnimations::animationsEnabled());
+    }
+
     if (!model()) {
         m_hasVisibleStatusPulse = false;
         ensureAnimationTimerState();
@@ -696,8 +703,13 @@ void InstanceView::paintEvent(QPaintEvent* event)
         }
     }
 
-    if (anyVisibleStatusPulse != m_hasVisibleStatusPulse) {
+    if (winterActive) {
+        WinterOverlay::paintGarland(&painter, this->viewport()->rect(), m_winterPhaseSeconds, UiAnimations::animationsEnabled());
+    }
+
+    if (anyVisibleStatusPulse != m_hasVisibleStatusPulse || winterActive != m_winterOverlayActive) {
         m_hasVisibleStatusPulse = anyVisibleStatusPulse;
+        m_winterOverlayActive = winterActive;
         ensureAnimationTimerState();
     }
 
@@ -1300,6 +1312,16 @@ void InstanceView::onAnimationTick()
         m_statusPulsePhase = 0.0;
     }
 
+    const bool winterNow = SeasonalTheme::isWinterThemeActive();
+    m_winterOverlayActive = winterNow;
+    if (winterNow) {
+        m_winterPhaseSeconds += static_cast<qreal>(dtMs) / 1000.0;
+        if (m_winterPhaseSeconds > 3600.0) {
+            m_winterPhaseSeconds = std::fmod(m_winterPhaseSeconds, 3600.0);
+        }
+        viewport()->update();
+    }
+
     ensureAnimationTimerState();
 }
 
@@ -1314,7 +1336,8 @@ void InstanceView::ensureAnimationTimerState()
         return;
     }
 
-    const bool needTimer = isVisible() && (m_cardAnimator.hasActiveTransitions() || m_hasVisibleStatusPulse);
+    const bool needTimer =
+        isVisible() && (m_cardAnimator.hasActiveTransitions() || m_hasVisibleStatusPulse || m_winterOverlayActive);
     if (needTimer) {
         if (!m_animTimer.isActive()) {
             m_animClock.restart();

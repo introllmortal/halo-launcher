@@ -46,21 +46,49 @@
 
 QString BasicCatPack::path() const
 {
-    const auto now = QDate::currentDate();
+    return path(QDate::currentDate());
+}
+
+namespace {
+// Meeus Julian algorithm for Orthodox Easter (converted to Gregorian calendar).
+QDate orthodoxEaster(int year)
+{
+    const int a = year % 4;
+    const int b = year % 7;
+    const int c = year % 19;
+    const int d = (19 * c + 15) % 30;
+    const int e = (2 * a + 4 * b - d + 34) % 7;
+    const int month = (d + e + 114) / 31;
+    const int day = ((d + e + 114) % 31) + 1;
+    const int julianOffset = (year / 100) - (year / 400) - 2;
+    return QDate(year, month, day).addDays(julianOffset);
+}
+}  // namespace
+
+QString BasicCatPack::path(QDate now) const
+{
     const auto birthday = QDate(now.year(), 10, 18);
-    const auto xmas = QDate(now.year(), 12, 25);
     const auto halloween = QDate(now.year(), 10, 31);
     const auto valentine = QDate(now.year(), 2, 14);
+    const auto defender = QDate(now.year(), 2, 23);
     const auto spring = QDate(now.year(), 3, 8);
     const auto space = QDate(now.year(), 4, 12);
+    const auto russiaDay = QDate(now.year(), 6, 12);
+    const auto easter = orthodoxEaster(now.year());
+    const auto maslenitsaStart = easter.addDays(-55);
+    const auto maslenitsaEnd = easter.addDays(-49);
 
     const QString base = QStringLiteral(":/backgrounds/%1").arg(m_id);
-    auto pickIfExists = [&](const QLatin1String suffix) -> QString {
+    auto pickIfExists = [&](const QLatin1String suffix, const QString& fallback = QString()) -> QString {
         const QString candidate = base + suffix;
-        return QFile::exists(candidate) ? candidate : base;
+        if (QFile::exists(candidate)) {
+            return candidate;
+        }
+        return fallback.isEmpty() ? base : fallback;
     };
 
-    if (std::abs(now.daysTo(xmas)) <= 4) {
+    // Russian New Year & Orthodox Christmas season: Dec 20 - Jan 14 (incl. Old New Year)
+    if ((now.month() == 12 && now.day() >= 20) || (now.month() == 1 && now.day() <= 14)) {
         return pickIfExists(QLatin1String("-xmas"));
     }
     if (now >= birthday && now <= birthday.addDays(2)) {
@@ -72,14 +100,30 @@ QString BasicCatPack::path() const
     if (std::abs(now.daysTo(valentine)) <= 2) {
         return pickIfExists(QLatin1String("-valentine"));
     }
+    if (now >= defender.addDays(-2) && now <= defender.addDays(1)) {
+        return pickIfExists(QLatin1String("-defender"));
+    }
     if (std::abs(now.daysTo(spring)) <= 2) {
         return pickIfExists(QLatin1String("-spring"));
+    }
+    if (now >= maslenitsaStart && now <= maslenitsaEnd) {
+        return pickIfExists(QLatin1String("-maslenitsa"));
     }
     if (std::abs(now.daysTo(space)) <= 2) {
         return pickIfExists(QLatin1String("-space"));
     }
-    if (now.month() == 7 || now.month() == 8) {
-        return pickIfExists(QLatin1String("-summer"));
+    if (now.month() == 5 && now.day() <= 10) {
+        return pickIfExists(QLatin1String("-may"));
+    }
+    if (now.month() >= 6 && now.month() <= 8) {
+        const QString summerPath = pickIfExists(QLatin1String("-summer"));
+        if (std::abs(now.daysTo(russiaDay)) <= 1) {
+            return pickIfExists(QLatin1String("-russia"), summerPath);
+        }
+        return summerPath;
+    }
+    if (now.month() == 9 && now.day() <= 5) {
+        return pickIfExists(QLatin1String("-autumn"));
     }
     return base;
 }

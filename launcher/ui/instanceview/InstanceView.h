@@ -166,6 +166,8 @@ class InstanceView : public QAbstractItemView {
     int m_scrollTarget = 0;
     qreal m_statusPulsePhase = 0.0;
     bool m_hasVisibleStatusPulse = false;
+    qreal m_winterPhaseSeconds = 0.0;
+    bool m_winterOverlayActive = false;
 
     void ensureAnimationTimerState();
     void stopSmoothScroll();

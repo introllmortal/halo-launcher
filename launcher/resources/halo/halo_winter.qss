@@ -1,0 +1,102 @@
+/* Halo Winter — Seasonal Indigo + Frost Cyan + Warm Gold Overlay */
+
+QMainWindow, QDialog {
+    background-color: #0a0f1a;
+    color: #f1f5f9;
+}
+
+QMenuBar {
+    background-color: #0d1424;
+    border-top: 1px solid rgba(186, 230, 253, 0.20);
+    border-bottom: 1px solid #243350;
+}
+
+QStatusBar {
+    background-color: #0b111e;
+    border-top: 1px solid #243350;
+    color: #cbd5e1;
+}
+
+QWidget#launcherSidebar {
+    background-color: #0d1424;
+    border-right: 1px solid #243350;
+}
+
+QFrame#inspectorMetaCard,
+#serverStatusCard {
+    background-color: #10182a;
+    border: 1px solid #273859;
+}
+
+QToolButton#playPrimaryButton {
+    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbbf24, stop:1 #f59e0b);
+    color: #1c1304;
+    border: 1px solid #fde68a;
+    font-weight: 700;
+}
+QToolButton#playPrimaryButton:hover {
+    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fcd34d, stop:1 #fbbf24);
+    border-color: #fef3c7;
+    color: #140d02;
+}
+QToolButton#playPrimaryButton:pressed {
+    background-color: #d97706;
+    border-color: #fbbf24;
+    color: #1c1304;
+}
+QToolButton#playPrimaryButton::menu-button {
+    border-left: 1px solid rgba(28, 19, 4, 0.25);
+}
+QToolButton#playPrimaryButton::menu-button:hover {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+QToolButton#playPrimaryButton[running="true"] {
+    background-color: #dc2626;
+    border-color: #f87171;
+    color: #ffffff;
+}
+
+QPushButton:default {
+    background-color: #f59e0b;
+    color: #1c1304;
+    border: 1px solid #fde68a;
+    font-weight: 700;
+}
+QPushButton:default:hover {
+    background-color: #fbbf24;
+    border-color: #fef3c7;
+}
+QPushButton:default:pressed {
+    background-color: #d97706;
+}
+
+QPushButton {
+    background-color: #1c273e;
+    border: 1px solid #35496e;
+}
+QPushButton:hover {
+    background-color: #253452;
+    border-color: #7dd3fc;
+}
+QPushButton:checked {
+    background-color: rgba(14, 165, 233, 58);
+    border: 1px solid #7dd3fc;
+}
+
+QToolTip {
+    background-color: #0e1628;
+    border: 1px solid rgba(125, 211, 252, 0.50);
+}
+
+QCheckBox::indicator:unchecked,
+QRadioButton::indicator:unchecked {
+    background-color: #090d16;
+    border: 1px solid #7890b8;
+}
+QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background-color: #0d1322;
+    border: 1px solid #334669;
+}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
+    border-color: #7dd3fc;
+}
