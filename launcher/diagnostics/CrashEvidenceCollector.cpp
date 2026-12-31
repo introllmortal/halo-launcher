@@ -17,6 +17,10 @@
  */
 #include "CrashEvidenceCollector.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#endif
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -268,6 +272,17 @@ QString extractCrashZone(const QString& consoleLog)
         return {};
     }
 
+#if defined(HALO_HAS_RUST_CORE)
+    const QByteArray utf8 = consoleLog.toUtf8();
+    const size_t offset = halo_find_crash_zone_offset(reinterpret_cast<const uint8_t*>(utf8.constData()), static_cast<size_t>(utf8.size()));
+    if (offset == 0) {
+        return consoleLog;
+    }
+    if (offset >= static_cast<size_t>(utf8.size())) {
+        return {};
+    }
+    return QString::fromUtf8(utf8.constData() + offset, static_cast<qsizetype>(utf8.size() - offset));
+#else
     const QStringList lines = consoleLog.split(QLatin1Char('\n'));
     const qsizetype totalLines = lines.size();
     if (totalLines <= 400) {
@@ -296,6 +311,7 @@ QString extractCrashZone(const QString& consoleLog)
     }
 
     return lines.mid(startIndex).join(QLatin1Char('\n'));
+#endif
 }
 
 }  // namespace CrashEvidenceCollector

@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "WinterOverlay.h"
+#include "WinterOverlayCache.h"
 
 #include <QLinearGradient>
 #include <QPainterPath>
@@ -69,25 +70,6 @@ constexpr std::array<QRgb, 4> kBulbColors = {
     0xfffde68a,  // soft candle yellow
     0xff38bdf8,  // sky cyan
 };
-
-void drawCrystalSnowflake(QPainter* painter, const QPointF& center, qreal radius, qreal angleRad, const QColor& color)
-{
-    painter->save();
-    painter->translate(center);
-    painter->rotate(angleRad * 57.2957795);
-    painter->setPen(QPen(color, 1.05, Qt::SolidLine, Qt::RoundCap));
-    painter->setBrush(Qt::NoBrush);
-
-    for (int i = 0; i < 6; ++i) {
-        painter->rotate(60.0);
-        painter->drawLine(QPointF(0, 0), QPointF(0, -radius));
-        const qreal b1 = -radius * 0.62;
-        const qreal bl = radius * 0.28;
-        painter->drawLine(QPointF(0, b1), QPointF(-bl, b1 - bl * 0.75));
-        painter->drawLine(QPointF(0, b1), QPointF(bl, b1 - bl * 0.75));
-    }
-    painter->restore();
-}
 
 void drawSparkle(QPainter* painter, const QPointF& center, qreal size, const QColor& color)
 {
@@ -158,25 +140,26 @@ void paintAmbientGlow(QPainter* painter, const QRect& rect)
     if (!painter || rect.isEmpty()) {
         return;
     }
-    const qreal w = rect.width();
-    const qreal h = rect.height();
+    const int w = rect.width();
+    const int h = rect.height();
+    const int dpr = WinterOverlayCache::dprKey(painter);
 
-    painter->save();
-    painter->setPen(Qt::NoPen);
+    const QPixmap& cached = WinterOverlayCache::ambientGlow(w, h, dpr, [w, h](QPainter* p) {
+        p->setPen(Qt::NoPen);
+        QRadialGradient frostTop(QPointF(w * 0.25, h * 0.02), w * 0.55);
+        frostTop.setColorAt(0.0, QColor(56, 189, 248, 38));
+        frostTop.setColorAt(1.0, QColor(10, 15, 26, 0));
+        p->setBrush(frostTop);
+        p->drawRect(0, 0, w, h);
 
-    QRadialGradient frostTop(QPointF(rect.left() + w * 0.25, rect.top() + h * 0.02), w * 0.55);
-    frostTop.setColorAt(0.0, QColor(56, 189, 248, 38));
-    frostTop.setColorAt(1.0, QColor(10, 15, 26, 0));
-    painter->setBrush(frostTop);
-    painter->drawRect(rect);
+        QRadialGradient warmHalo(QPointF(w * 0.78, h * 0.36), std::min(w, h) * 0.44);
+        warmHalo.setColorAt(0.0, QColor(251, 191, 36, 30));
+        warmHalo.setColorAt(1.0, QColor(10, 15, 26, 0));
+        p->setBrush(warmHalo);
+        p->drawRect(0, 0, w, h);
+    });
 
-    QRadialGradient warmHalo(QPointF(rect.left() + w * 0.78, rect.top() + h * 0.36), std::min(w, h) * 0.44);
-    warmHalo.setColorAt(0.0, QColor(251, 191, 36, 30));
-    warmHalo.setColorAt(1.0, QColor(10, 15, 26, 0));
-    painter->setBrush(warmHalo);
-    painter->drawRect(rect);
-
-    painter->restore();
+    painter->drawPixmap(rect.topLeft(), cached);
 }
 
 void paintSnow(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool animate)
@@ -187,9 +170,13 @@ void paintSnow(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool an
     const qreal w = rect.width();
     const qreal h = rect.height();
     const qreal t = animate ? phaseSeconds : 0.0;
+    const int dpr = WinterOverlayCache::dprKey(painter);
+    const QPixmap& bokeh = WinterOverlayCache::bokehSprite(dpr);
+    const QPixmap& crystal = WinterOverlayCache::crystalSprite(dpr);
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
 
     for (const FlakeSeed& f : kFlakes) {
         const qreal yFrac = std::fmod(f.yOffset + t * f.speed, 1.0);
@@ -198,15 +185,18 @@ void paintSnow(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool an
         const int alpha = animate ? f.alpha : static_cast<int>(f.alpha * 0.75);
 
         if (f.kind == 1) {
-            QRadialGradient g(QPointF(x, y), f.radius);
-            g.setColorAt(0.0, QColor(240, 249, 255, alpha));
-            g.setColorAt(1.0, QColor(224, 242, 254, 0));
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(g);
-            painter->drawEllipse(QPointF(x, y), f.radius, f.radius);
+            painter->setOpacity(static_cast<qreal>(alpha) / 255.0);
+            painter->drawPixmap(QRectF(x - f.radius, y - f.radius, f.radius * 2.0, f.radius * 2.0), bokeh, QRectF(bokeh.rect()));
+            painter->setOpacity(1.0);
         } else if (f.kind == 2) {
-            const qreal rot = animate ? (t * 0.45 * (f.yOffset > 0.5 ? 1.0 : -1.0) + f.yOffset * 6.0) : f.yOffset * 6.0;
-            drawCrystalSnowflake(painter, QPointF(x, y), f.radius, rot, QColor(240, 249, 255, alpha));
+            const qreal rotDeg = (animate ? (t * 0.45 * (f.yOffset > 0.5 ? 1.0 : -1.0) + f.yOffset * 6.0) : f.yOffset * 6.0) * 57.2957795;
+            const qreal sz = f.radius * 2.35;
+            painter->save();
+            painter->translate(x, y);
+            painter->rotate(rotDeg);
+            painter->setOpacity(static_cast<qreal>(alpha) / 255.0);
+            painter->drawPixmap(QRectF(-sz * 0.5, -sz * 0.5, sz, sz), crystal, QRectF(crystal.rect()));
+            painter->restore();
         } else {
             painter->setPen(Qt::NoPen);
             painter->setBrush(QColor(248, 250, 252, alpha));
@@ -230,83 +220,85 @@ void paintSnowDrift(QPainter* painter, const QRect& rect, qreal phaseSeconds, bo
         return;
     }
 
-    // Matte powdery snowbanks accumulating gently over ~18s, deeper toward left/right edges
-    const qreal accum = animate ? std::clamp(0.66 + 0.34 * (phaseSeconds / 18.0), 0.66, 1.0) : 0.94;
+    // Matte powdery snowbanks accumulating gently over ~18s, quantized so static cache hits after growth.
+    const int accumBucket = animate ? static_cast<int>(std::clamp(phaseSeconds / 18.0, 0.0, 1.0) * 60.0) : -1;
+    const qreal accum = (accumBucket < 0) ? 0.94 : (0.66 + 0.34 * (static_cast<qreal>(accumBucket) / 60.0));
     const qreal left = rect.left();
     const qreal right = rect.right() + 1.0;
     const qreal bottom = rect.bottom() + 1.0;
     const qreal w = right - left;
+    const qreal frontH = 29.0 * accum;
+    constexpr int kStripH = 58;
+    const int dpr = WinterOverlayCache::dprKey(painter);
+
+    const QPixmap& cached = WinterOverlayCache::snowDrift(rect.width(), kStripH, dpr, accumBucket, [w, accum](QPainter* p) {
+        const qreal b = kStripH;
+        const qreal backH = 44.0 * accum;
+        const qreal fH = 29.0 * accum;
+
+        QPainterPath backPath;
+        backPath.moveTo(0.0, b);
+        backPath.lineTo(0.0, b - backH * 1.08);
+        backPath.cubicTo(w * 0.14, b - backH * 1.16, w * 0.28, b - backH * 0.46, w * 0.46, b - backH * 0.58);
+        backPath.cubicTo(w * 0.66, b - backH * 0.72, w * 0.84, b - backH * 0.52, w, b - backH * 1.02);
+        backPath.lineTo(w, b);
+        backPath.closeSubpath();
+
+        QLinearGradient backGrad(0.0, b - backH * 1.18, 0.0, b);
+        backGrad.setColorAt(0.0, QColor(226, 234, 242, 255));
+        backGrad.setColorAt(1.0, QColor(192, 204, 218, 255));
+        p->setPen(Qt::NoPen);
+        p->setBrush(backGrad);
+        p->drawPath(backPath);
+
+        QPainterPath frontPath;
+        frontPath.moveTo(0.0, b);
+        frontPath.lineTo(0.0, b - fH * 1.02);
+        frontPath.cubicTo(w * 0.13, b - fH * 1.18, w * 0.27, b - fH * 0.62, w * 0.45, b - fH * 0.80);
+        frontPath.cubicTo(w * 0.64, b - fH * 0.98, w * 0.80, b - fH * 0.60, w, b - fH * 0.96);
+        frontPath.lineTo(w, b);
+        frontPath.closeSubpath();
+
+        QLinearGradient frontGrad(0.0, b - fH * 1.2, 0.0, b);
+        frontGrad.setColorAt(0.0, QColor(248, 250, 253, 255));
+        frontGrad.setColorAt(0.55, QColor(234, 240, 246, 255));
+        frontGrad.setColorAt(1.0, QColor(206, 216, 228, 255));
+        p->setBrush(frontGrad);
+        p->drawPath(frontPath);
+
+        QPainterPath frontCrest;
+        frontCrest.moveTo(0.0, b - fH * 1.02);
+        frontCrest.cubicTo(w * 0.13, b - fH * 1.18, w * 0.27, b - fH * 0.62, w * 0.45, b - fH * 0.80);
+        frontCrest.cubicTo(w * 0.64, b - fH * 0.98, w * 0.80, b - fH * 0.60, w, b - fH * 0.96);
+        p->setPen(QPen(QColor(255, 255, 255, 200), 1.0));
+        p->setBrush(Qt::NoBrush);
+        p->drawPath(frontCrest);
+
+        p->save();
+        p->setClipPath(frontPath);
+        p->setPen(Qt::NoPen);
+        for (int i = 0; i < 84; ++i) {
+            const qreal fx = std::fmod(i * 31.7, w);
+            const qreal fy = b - fH * (0.10 + std::fmod(i * 0.173, 0.84));
+            p->setBrush((i % 2 == 0) ? QColor(255, 255, 255, 195) : QColor(186, 198, 214, 145));
+            const qreal r = (i % 4 == 0) ? 1.4 : 0.9;
+            p->drawEllipse(QPointF(fx, fy), r, r);
+        }
+        p->restore();
+
+        p->setPen(QPen(QColor(172, 186, 204, 175), 1.0));
+        p->drawLine(QPointF(0.0, b - 0.5), QPointF(w, b - 0.5));
+    });
+
+    painter->drawPixmap(QPointF(left, bottom - kStripH), cached);
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
-
-    // Back snow ridge: higher in corners for natural framing, neutral overcast shadow tone
-    const qreal backH = 44.0 * accum;
-    QPainterPath backPath;
-    backPath.moveTo(left, bottom);
-    backPath.lineTo(left, bottom - backH * 1.08);
-    backPath.cubicTo(left + w * 0.14, bottom - backH * 1.16, left + w * 0.28, bottom - backH * 0.46, left + w * 0.46, bottom - backH * 0.58);
-    backPath.cubicTo(left + w * 0.66, bottom - backH * 0.72, left + w * 0.84, bottom - backH * 0.52, right, bottom - backH * 1.02);
-    backPath.lineTo(right, bottom);
-    backPath.closeSubpath();
-
-    QLinearGradient backGrad(0.0, bottom - backH * 1.18, 0.0, bottom);
-    backGrad.setColorAt(0.0, QColor(226, 234, 242, 255));
-    backGrad.setColorAt(1.0, QColor(192, 204, 218, 255));
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(backGrad);
-    painter->drawPath(backPath);
-
-    // Front snowbank: bright dry matte snow with soft gentle slopes
-    const qreal frontH = 29.0 * accum;
-    QPainterPath frontPath;
-    frontPath.moveTo(left, bottom);
-    frontPath.lineTo(left, bottom - frontH * 1.02);
-    frontPath.cubicTo(left + w * 0.13, bottom - frontH * 1.18, left + w * 0.27, bottom - frontH * 0.62, left + w * 0.45, bottom - frontH * 0.80);
-    frontPath.cubicTo(left + w * 0.64, bottom - frontH * 0.98, left + w * 0.80, bottom - frontH * 0.60, right, bottom - frontH * 0.96);
-    frontPath.lineTo(right, bottom);
-    frontPath.closeSubpath();
-
-    QLinearGradient frontGrad(0.0, bottom - frontH * 1.2, 0.0, bottom);
-    frontGrad.setColorAt(0.0, QColor(248, 250, 253, 255));
-    frontGrad.setColorAt(0.55, QColor(234, 240, 246, 255));
-    frontGrad.setColorAt(1.0, QColor(206, 216, 228, 255));
-    painter->setBrush(frontGrad);
-    painter->drawPath(frontPath);
-
-    // Crisp dry snow crest highlight (subtle matte white edge, not glossy)
-    QPainterPath frontCrest;
-    frontCrest.moveTo(left, bottom - frontH * 1.02);
-    frontCrest.cubicTo(left + w * 0.13, bottom - frontH * 1.18, left + w * 0.27, bottom - frontH * 0.62, left + w * 0.45, bottom - frontH * 0.80);
-    frontCrest.cubicTo(left + w * 0.64, bottom - frontH * 0.98, left + w * 0.80, bottom - frontH * 0.60, right, bottom - frontH * 0.96);
-    painter->setPen(QPen(QColor(255, 255, 255, 200), 1.0));
-    painter->setBrush(Qt::NoBrush);
-    painter->drawPath(frontCrest);
-
-    // Fine matte snow grain + sparse tiny crystalline glints clipped inside the front bank
-    painter->save();
-    painter->setClipPath(frontPath);
-    painter->setPen(Qt::NoPen);
-    for (int i = 0; i < 84; ++i) {
-        const qreal fx = left + std::fmod(i * 31.7, w);
-        const qreal fy = bottom - frontH * (0.10 + std::fmod(i * 0.173, 0.84));
-        const bool bright = (i % 2 == 0);
-        painter->setBrush(bright ? QColor(255, 255, 255, 195) : QColor(186, 198, 214, 145));
-        const qreal r = (i % 4 == 0) ? 1.4 : 0.9;
-        painter->drawEllipse(QPointF(fx, fy), r, r);
-    }
-    // Soft crystalline sparkles on snow
     const qreal twinkleA = animate ? (0.5 + 0.5 * std::sin(phaseSeconds * 2.2)) : 0.75;
     const qreal twinkleB = animate ? (0.5 + 0.5 * std::sin(phaseSeconds * 1.8 + 2.1)) : 0.65;
     drawSparkle(painter, QPointF(left + w * 0.16, bottom - frontH * 0.64), 2.8, QColor(255, 255, 255, static_cast<int>(150 + 85 * twinkleA)));
     drawSparkle(painter, QPointF(left + w * 0.44, bottom - frontH * 0.52), 2.4, QColor(255, 255, 255, static_cast<int>(140 + 80 * twinkleB)));
     drawSparkle(painter, QPointF(left + w * 0.83, bottom - frontH * 0.58), 2.7, QColor(255, 255, 255, static_cast<int>(145 + 85 * twinkleA)));
-    painter->restore();
-
-    // Subtle grounding hairline against status bar
-    painter->setPen(QPen(QColor(172, 186, 204, 175), 1.0));
-    painter->drawLine(QPointF(left, bottom - 0.5), QPointF(right, bottom - 0.5));
-
     painter->restore();
 }
 
@@ -321,37 +313,48 @@ void paintGarland(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool
     const qreal span = 180.0;
     const int segments = std::max(1, static_cast<int>(std::ceil(width / span)));
     const qreal segW = width / segments;
+    const int bulbCount = std::clamp(static_cast<int>(width / 66.0), 6, 18);
+    constexpr int kStripH = 34;
+    const int dpr = WinterOverlayCache::dprKey(painter);
+
+    const QPixmap& base = WinterOverlayCache::garlandBase(rect.width(), kStripH, dpr, [width, segments, segW, bulbCount](QPainter* p) {
+        QPainterPath wire;
+        wire.moveTo(0.0, 1.5);
+        for (int i = 0; i < segments; ++i) {
+            const qreal x0 = i * segW;
+            wire.quadTo(x0 + segW * 0.5, 12.0, x0 + segW, 1.5);
+        }
+        p->setPen(QPen(QColor(148, 163, 184, 96), 1.2));
+        p->setBrush(Qt::NoBrush);
+        p->drawPath(wire);
+
+        p->setPen(Qt::NoPen);
+        p->setBrush(QColor(100, 116, 139, 230));
+        for (int i = 0; i < bulbCount; ++i) {
+            const qreal x = ((static_cast<qreal>(i) + 0.5) / bulbCount) * width;
+            const qreal localPos = std::fmod(x, segW) / segW;
+            const qreal yWire = 1.5 + 2.0 * localPos * (1.0 - localPos) * 10.5;
+            p->drawRoundedRect(QRectF(x - 1.5, yWire - 0.5, 3.0, 2.8), 0.7, 0.7);
+        }
+
+        drawPineCorner(p, 0.0, 0.0, 1.0);
+        drawPineCorner(p, width, 0.0, -1.0);
+    });
+
+    painter->drawPixmap(QPointF(left, top), base);
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
-
-    QPainterPath wire;
-    wire.moveTo(left, top + 1.5);
-    for (int i = 0; i < segments; ++i) {
-        const qreal x0 = left + i * segW;
-        const qreal xMid = x0 + segW * 0.5;
-        const qreal x1 = x0 + segW;
-        wire.quadTo(xMid, top + 12.0, x1, top + 1.5);
-    }
-    painter->setPen(QPen(QColor(148, 163, 184, 96), 1.2));
-    painter->setBrush(Qt::NoBrush);
-    painter->drawPath(wire);
-
-    const int bulbCount = std::clamp(static_cast<int>(width / 66.0), 6, 18);
+    painter->setPen(Qt::NoPen);
     for (int i = 0; i < bulbCount; ++i) {
-        const qreal globalFrac = (static_cast<qreal>(i) + 0.5) / bulbCount;
-        const qreal x = left + globalFrac * width;
+        const qreal x = left + ((static_cast<qreal>(i) + 0.5) / bulbCount) * width;
         const qreal localPos = std::fmod(x - left, segW) / segW;
         const qreal yWire = top + 1.5 + 2.0 * localPos * (1.0 - localPos) * 10.5;
 
         const QColor c(kBulbColors[static_cast<size_t>(i) % kBulbColors.size()]);
         const qreal pulse = animate ? (0.76 + 0.24 * std::sin(phaseSeconds * 2.1 + i * 0.9)) : 0.92;
-
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(QColor(100, 116, 139, 230));
-        painter->drawRoundedRect(QRectF(x - 1.5, yWire - 0.5, 3.0, 2.8), 0.7, 0.7);
-
         const qreal yBulb = yWire + 5.6;
+
         QRadialGradient glow(QPointF(x, yBulb), 10.5);
         QColor gInner = c;
         gInner.setAlpha(static_cast<int>(88 * pulse));
@@ -374,10 +377,6 @@ void paintGarland(QPainter* painter, const QRect& rect, qreal phaseSeconds, bool
         painter->setBrush(QColor(255, 255, 255, static_cast<int>(185 * pulse)));
         painter->drawEllipse(QPointF(x - 0.9, yWire + 4.5), 0.85, 0.85);
     }
-
-    drawPineCorner(painter, left, top, 1.0);
-    drawPineCorner(painter, left + width, top, -1.0);
-
     painter->restore();
 }
 

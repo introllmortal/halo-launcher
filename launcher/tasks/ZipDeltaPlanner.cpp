@@ -18,6 +18,10 @@
 
 #include "ZipDeltaPlanner.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#endif
+
 #include <QFileInfo>
 #include <QHash>
 #include <QSet>
@@ -36,6 +40,15 @@ namespace ZipRangeUtils {
 
 QString normalizeInstanceMetadataPath(const QString& rawZipPath)
 {
+#if defined(HALO_HAS_RUST_CORE)
+    const QByteArray utf8 = rawZipPath.toUtf8();
+    char outBuf[64]{};
+    const int32_t rc = halo_normalize_metadata_path(utf8.constData(), static_cast<size_t>(utf8.size()), outBuf, sizeof(outBuf));
+    if (rc == 1) {
+        return QString::fromUtf8(outBuf);
+    }
+    return {};
+#else
     if (rawZipPath.isEmpty() || rawZipPath.startsWith('/') || rawZipPath.startsWith('\\') || rawZipPath.contains(':')) {
         return {};
     }
@@ -68,6 +81,7 @@ QString normalizeInstanceMetadataPath(const QString& rawZipPath)
         }
     }
     return QStringLiteral("mmc-pack.json");
+#endif
 }
 
 }  // namespace ZipRangeUtils

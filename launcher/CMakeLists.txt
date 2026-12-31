@@ -952,6 +952,8 @@ SET(LAUNCHER_SOURCES
     ui/themes/SeasonalTheme.h
     ui/themes/WinterOverlay.cpp
     ui/themes/WinterOverlay.h
+    ui/themes/WinterOverlayCache.cpp
+    ui/themes/WinterOverlayCache.h
     ui/themes/WinterSnowCap.cpp
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
@@ -1483,6 +1485,43 @@ target_link_libraries(Launcher_logic
     LocalPeer
     Launcher_rainbow
 )
+
+option(HALO_USE_RUST_CORE "Build and link the optional halo_core Rust acceleration library" ON)
+if(HALO_USE_RUST_CORE)
+    find_program(HALO_CARGO_EXECUTABLE cargo HINTS "$ENV{USERPROFILE}/.cargo/bin" "$ENV{HOME}/.cargo/bin")
+    set(HALO_RUST_MANIFEST "${CMAKE_SOURCE_DIR}/rust/halo_core/Cargo.toml")
+    if(HALO_CARGO_EXECUTABLE AND EXISTS "${HALO_RUST_MANIFEST}")
+        if(WIN32)
+            set(HALO_RUST_LIB_PATH "${CMAKE_SOURCE_DIR}/rust/halo_core/target/release/halo_core.lib")
+        else()
+            set(HALO_RUST_LIB_PATH "${CMAKE_SOURCE_DIR}/rust/halo_core/target/release/libhalo_core.a")
+        endif()
+
+        file(GLOB HALO_RUST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/rust/halo_core/src/*.rs")
+        add_custom_command(
+            OUTPUT "${HALO_RUST_LIB_PATH}"
+            COMMAND "${HALO_CARGO_EXECUTABLE}" build --manifest-path "${HALO_RUST_MANIFEST}" --release --offline
+            DEPENDS "${HALO_RUST_MANIFEST}" ${HALO_RUST_SOURCES}
+            COMMENT "Building halo_core Rust static library"
+            VERBATIM
+        )
+        add_custom_target(halo_core_rust DEPENDS "${HALO_RUST_LIB_PATH}")
+        add_library(halo_core STATIC IMPORTED GLOBAL)
+        set_target_properties(halo_core PROPERTIES IMPORTED_LOCATION "${HALO_RUST_LIB_PATH}")
+        add_dependencies(halo_core halo_core_rust)
+        add_dependencies(Launcher_logic halo_core_rust)
+
+        target_compile_definitions(Launcher_logic PUBLIC HALO_HAS_RUST_CORE=1)
+        target_include_directories(Launcher_logic PUBLIC "${CMAKE_SOURCE_DIR}/rust/halo_core/include")
+        target_link_libraries(Launcher_logic halo_core)
+        if(WIN32)
+            target_link_libraries(Launcher_logic ws2_32 userenv ntdll bcrypt advapi32 synchronization)
+        endif()
+        message(STATUS "halo_core Rust acceleration enabled: ${HALO_RUST_LIB_PATH}")
+    else()
+        message(STATUS "cargo not found or halo_core missing; using pure C++ fallback")
+    endif()
+endif()
 if (TARGET ${Launcher_QT_DBUS})
     add_compile_definitions(WITH_QTDBUS)
 endif()
@@ -1660,6 +1699,10 @@ endif()
 # Set basic compiler warning/error flags for all targets
 get_property(Launcher_TARGETS DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target ${Launcher_TARGETS})
+    get_target_property(_target_type ${target} TYPE)
+    if(_target_type STREQUAL "UTILITY")
+        continue()
+    endif()
     message(STATUS "Enabling all warnings as errors for target '${target}'")
     if (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
         target_compile_options(${target} PRIVATE /W4 /WX /permissive-)

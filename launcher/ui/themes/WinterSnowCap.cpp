@@ -16,10 +16,13 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "WinterOverlay.h"
+#include "WinterOverlayCache.h"
 
 #include <QEvent>
 #include <QLinearGradient>
 #include <QPainterPath>
+#include <QPixmap>
+#include <QVector>
 #include <QWidget>
 #include <algorithm>
 #include <cmath>
@@ -83,12 +86,17 @@ class SnowCapOverlayWidget final : public QWidget {
 
 }  // namespace
 
-void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal cornerRadius)
-{
-    if (!painter || rect.width() < 24.0 || heightPx <= 0.5) {
-        return;
-    }
+struct SnowCapCacheEntry {
+    int width = 0;
+    int height = 0;
+    int heightTenths = 0;
+    int radiusTenths = 0;
+    int dprMilli = 0;
+    QPixmap pixmap;
+};
 
+void drawSnowCapUncached(QPainter* painter, const QRectF& rect, qreal heightPx, qreal cornerRadius)
+{
     const qreal left = rect.left();
     const qreal right = rect.right();
     const qreal top = rect.top();
@@ -97,7 +105,6 @@ void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal c
     const qreal baseThick = std::max(2.6, heightPx * 0.72);
     const qreal edgeDrop = std::min(baseThick + r * 0.25, rect.height() * 0.40);
 
-    // Gentle matte powdery snow blanket hugging the full top width (no liquid wave drips)
     QPainterPath snow;
     snow.moveTo(left - 1.0, top - 1.0);
     snow.lineTo(right + 1.0, top - 1.0);
@@ -114,7 +121,6 @@ void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal c
     painter->setRenderHint(QPainter::Antialiasing, true);
     painter->setClipPath(clipPath);
 
-    // Soft feathered two-pass contact shadow grounding the snow onto the surface beneath
     painter->save();
     painter->translate(0.0, 1.8);
     painter->setPen(Qt::NoPen);
@@ -125,7 +131,6 @@ void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal c
     painter->drawPath(snow);
     painter->restore();
 
-    // Matte neutral snow fill (powdery white -> soft overcast grey-white, zero cyan/water tint)
     QLinearGradient fill(0.0, top, 0.0, top + std::max(edgeDrop, baseThick * 1.3));
     fill.setColorAt(0.0, QColor(249, 251, 253, 255));
     fill.setColorAt(0.62, QColor(235, 240, 246, 255));
@@ -134,11 +139,9 @@ void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal c
     painter->setBrush(fill);
     painter->drawPath(snow);
 
-    // Subtle crisp top highlight hugging the rounded rim
     painter->setPen(QPen(QColor(255, 255, 255, 195), 0.8));
     painter->drawLine(QPointF(left + r * 0.6, top + 0.8), QPointF(right - r * 0.6, top + 0.8));
 
-    // Tiny subtle snow grain specks along the blanket
     const int speckCount = std::clamp(static_cast<int>(w / 12.0), 8, 24);
     for (int i = 0; i < speckCount; ++i) {
         const qreal sx = left + (static_cast<qreal>(i) + 0.5) * (w / speckCount);
@@ -148,6 +151,51 @@ void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal c
     }
 
     painter->restore();
+}
+
+void paintSnowCap(QPainter* painter, const QRectF& rect, qreal heightPx, qreal cornerRadius)
+{
+    if (!painter || rect.width() < 24.0 || heightPx <= 0.5) {
+        return;
+    }
+
+    const int w = std::max(1, static_cast<int>(std::ceil(rect.width())));
+    const int h = std::max(1, static_cast<int>(std::ceil(rect.height())));
+    const int heightTenths = qRound(heightPx * 10.0);
+    const int radiusTenths = qRound(cornerRadius * 10.0);
+    const int dprMilli = WinterOverlayCache::dprKey(painter);
+    const int capStripH = std::min(h, std::max(12, static_cast<int>(std::ceil(heightPx + cornerRadius)) + 4));
+
+    static QVector<SnowCapCacheEntry> cache;
+    constexpr int kMaxEntries = 16;
+
+    for (int i = 0; i < cache.size(); ++i) {
+        const SnowCapCacheEntry& e = cache[i];
+        if (e.width == w && e.height == h && e.heightTenths == heightTenths && e.radiusTenths == radiusTenths && e.dprMilli == dprMilli) {
+            if (i > 0) {
+                cache.move(i, 0);
+            }
+            painter->drawPixmap(rect.topLeft(), cache[0].pixmap);
+            return;
+        }
+    }
+
+    const qreal dpr = std::max<qreal>(1.0, static_cast<qreal>(dprMilli) / 1000.0);
+    QPixmap pm(std::max(1, static_cast<int>(std::ceil(w * dpr))),
+               std::max(1, static_cast<int>(std::ceil(capStripH * dpr))));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+
+    {
+        QPainter p(&pm);
+        drawSnowCapUncached(&p, QRectF(0.0, 0.0, w, h), heightPx, cornerRadius);
+    }
+
+    cache.prepend({ w, h, heightTenths, radiusTenths, dprMilli, pm });
+    if (cache.size() > kMaxEntries) {
+        cache.removeLast();
+    }
+    painter->drawPixmap(rect.topLeft(), pm);
 }
 
 void installSnowCap(QWidget* target, qreal heightPx, qreal cornerRadius)

@@ -18,6 +18,12 @@
 
 #include "DeltaSyncTask.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#include <array>
+#include <vector>
+#endif
+
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
@@ -244,6 +250,77 @@ int DeltaSyncTask::filterUnchangedUpdates(const QString& gameRoot, QList<DeltaFi
         return 0;
     }
 
+#if defined(HALO_HAS_RUST_CORE)
+    struct Candidate {
+        int itemIndex = -1;
+        QByteArray utf8Path;
+    };
+
+    QVector<bool> skipFlags(items.size(), false);
+    std::vector<Candidate> hashCandidates;
+    hashCandidates.reserve(static_cast<size_t>(items.size()));
+
+    for (int i = 0; i < items.size(); ++i) {
+        const auto& item = items.at(i);
+        if (item.action != DeltaFileItem::Action::Update) {
+            continue;
+        }
+        const QString targetPath = FS::PathCombine(gameRoot, item.path);
+        QFileInfo fi(targetPath);
+        if (!fi.exists() || !fi.isFile()) {
+            continue;
+        }
+        if (!item.overwrite) {
+            skipFlags[i] = true;
+            continue;
+        }
+        if (item.sha1.isEmpty()) {
+            continue;
+        }
+        if (item.size > 0 && fi.size() != item.size) {
+            continue;
+        }
+        hashCandidates.push_back({ i, targetPath.toUtf8() });
+    }
+
+    if (!hashCandidates.empty()) {
+        const size_t n = hashCandidates.size();
+        std::vector<const char*> pathPtrs(n);
+        std::vector<std::array<char, 41>> hexBuffers(n);
+        std::vector<char*> outPtrs(n);
+        for (size_t k = 0; k < n; ++k) {
+            pathPtrs[k] = hashCandidates[k].utf8Path.constData();
+            hexBuffers[k][0] = '\0';
+            outPtrs[k] = hexBuffers[k].data();
+        }
+
+        const int32_t hashed = halo_hash_files_sha1_batch(pathPtrs.data(), outPtrs.data(), n, 0);
+        if (hashed > 0) {
+            for (size_t k = 0; k < n; ++k) {
+                if (hexBuffers[k][0] != '\0') {
+                    const QString localSha1 = QString::fromLatin1(hexBuffers[k].data());
+                    const int itemIdx = hashCandidates[k].itemIndex;
+                    if (localSha1.compare(items.at(itemIdx).sha1, Qt::CaseInsensitive) == 0) {
+                        skipFlags[itemIdx] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    int skipped = 0;
+    QList<DeltaFileItem> filtered;
+    filtered.reserve(items.size());
+    for (int i = 0; i < items.size(); ++i) {
+        if (skipFlags[i]) {
+            ++skipped;
+            continue;
+        }
+        filtered.append(items.at(i));
+    }
+    items = std::move(filtered);
+    return skipped;
+#else
     int skipped = 0;
     QList<DeltaFileItem> filtered;
     filtered.reserve(items.size());
@@ -259,6 +336,7 @@ int DeltaSyncTask::filterUnchangedUpdates(const QString& gameRoot, QList<DeltaFi
     }
     items = std::move(filtered);
     return skipped;
+#endif
 }
 
 bool DeltaSyncTask::parseManifest()
