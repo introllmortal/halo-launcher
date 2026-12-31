@@ -905,6 +905,16 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
         logUpdate(tr("Running installer file at %1").arg(file.absoluteFilePath()));
         QProcess proc = QProcess();
 #if defined Q_OS_WIN
+        // Remove previous updater installers from %TEMP% so they don't pile up across releases.
+        const QString currentInstaller = file.canonicalFilePath().isEmpty() ? file.absoluteFilePath() : file.canonicalFilePath();
+        const QString installerPattern = QStringLiteral("%1-*-Setup-*.exe").arg(BuildConfig.LAUNCHER_NAME);
+        const QDir tempDir(QDir::tempPath());
+        for (const QFileInfo& stale : tempDir.entryInfoList({ installerPattern }, QDir::Files)) {
+            const QString stalePath = stale.canonicalFilePath().isEmpty() ? stale.absoluteFilePath() : stale.canonicalFilePath();
+            if (QString::compare(stalePath, currentInstaller, Qt::CaseInsensitive) != 0 && QFile::remove(stale.absoluteFilePath())) {
+                logUpdate(QStringLiteral("Removed old installer: %1").arg(stale.absoluteFilePath()));
+            }
+        }
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("__COMPAT_LAYER", "RUNASINVOKER");
         proc.setProcessEnvironment(env);
