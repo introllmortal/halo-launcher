@@ -169,7 +169,15 @@ $excludedFiles = @(
 Get-ChildItem -Path $srcMinecraft | ForEach-Object {
     $itemName = $_.Name
     if ($_.PSIsContainer) {
-        if ($excludedFolders -notcontains $itemName.ToLower()) {
+        if ($itemName.ToLower() -eq "diorama") {
+            # Stage only diorama/config.json, never personal world/server tile caches or gpu-bake.json
+            $dioramaCfg = Join-Path $_.FullName "config.json"
+            if (Test-Path $dioramaCfg) {
+                $stagedDiorama = Join-Path $stagedMinecraft "diorama"
+                New-Item -ItemType Directory -Path $stagedDiorama -Force | Out-Null
+                Copy-Item -Path $dioramaCfg -Destination (Join-Path $stagedDiorama "config.json") -Force
+            }
+        } elseif ($excludedFolders -notcontains $itemName.ToLower()) {
             Copy-Item -Path $_.FullName -Destination (Join-Path $stagedMinecraft $itemName) -Recurse -Force
         }
     } else {
@@ -177,6 +185,21 @@ Get-ChildItem -Path $srcMinecraft | ForEach-Object {
             Copy-Item -Path $_.FullName -Destination (Join-Path $stagedMinecraft $itemName) -Force
         }
     }
+}
+
+# 5.05 Strip personal/volatile client files from staged config/
+Remove-Item -Path (Join-Path $stagedMinecraft "config\.clockworkperf_diorama_v1.done") -Force -ErrorAction SilentlyContinue
+Remove-Item -Path (Join-Path $stagedMinecraft "config\voicechat\player-volumes.properties") -Force -ErrorAction SilentlyContinue
+Remove-Item -Path (Join-Path $stagedMinecraft "config\voicechat\username-cache.json") -Force -ErrorAction SilentlyContinue
+$stagedVoiceCfg = Join-Path $stagedMinecraft "config\voicechat\voicechat-client.properties"
+if (Test-Path $stagedVoiceCfg) {
+    $vcLines = Get-Content -Path $stagedVoiceCfg -Encoding UTF8 | ForEach-Object {
+        if ($_ -match '^microphone=') { 'microphone=' }
+        elseif ($_ -match '^speaker=') { 'speaker=' }
+        elseif ($_ -match '^recording_destination=') { 'recording_destination=' }
+        else { $_ }
+    }
+    [System.IO.File]::WriteAllText($stagedVoiceCfg, (($vcLines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 }
 
 # 5.1 Generate manifest_mods.json for launcher update tracking
@@ -332,8 +355,18 @@ $newVersionEntry = [PSCustomObject]@{
     downloadUrl = $downloadUrl
 }
 
-# Prepend latest version so it's first
+# Prepend latest version, drop legacy delta_manifest fields, and keep latest 5 entries
 $versionsList.Insert(0, $newVersionEntry)
+while ($versionsList.Count -gt 5) {
+    $versionsList.RemoveAt($versionsList.Count - 1)
+}
+foreach ($entry in $versionsList) {
+    foreach ($obsoleteProp in @("delta_manifest", "delta_manifest_url")) {
+        if ($entry.PSObject.Properties[$obsoleteProp]) {
+            $entry.PSObject.Properties.Remove($obsoleteProp)
+        }
+    }
+}
 
 $updatedManifestObj = [PSCustomObject]@{
     name = $PackName
