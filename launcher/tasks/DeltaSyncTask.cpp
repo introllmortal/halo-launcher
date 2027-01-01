@@ -142,6 +142,10 @@ bool DeltaSyncTask::isPathSafe(const QString& rawPath)
         }
     }
 
+    if (clean.compare(QStringLiteral("diorama/config.json"), Qt::CaseInsensitive) == 0) {
+        return true;
+    }
+
     static const QStringList allowedPrefixes = {
         "mods/", "kubejs/", "config/", "defaultconfigs/", "resourcepacks/", "shaderpacks/", "datapacks/"
     };

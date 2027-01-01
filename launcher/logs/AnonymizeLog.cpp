@@ -35,8 +35,13 @@
  */
 #include "AnonymizeLog.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#else
 #include <QRegularExpression>
+#endif
 
+#if !defined(HALO_HAS_RUST_CORE)
 struct RegReplace {
     RegReplace(QRegularExpression r, QString w) : reg(r), with(w) { reg.optimize(); }
     QRegularExpression reg;
@@ -83,10 +88,31 @@ static const QVector<RegReplace> anonymizeRules = {
                                   QRegularExpression::CaseInsensitiveOption),
                QStringLiteral("\\1***:***@")),
 };
+#endif
 
 void anonymizeLog(QString& log)
 {
+#if defined(HALO_HAS_RUST_CORE)
+    if (log.isEmpty()) {
+        return;
+    }
+    const QByteArray utf8 = log.toUtf8();
+    const size_t inLen = static_cast<size_t>(utf8.size());
+    QByteArray out(static_cast<qsizetype>(inLen + 256), Qt::Uninitialized);
+    size_t needed = 0;
+    int32_t rc = halo_anonymize_log(reinterpret_cast<const uint8_t*>(utf8.constData()), inLen,
+                                    reinterpret_cast<uint8_t*>(out.data()), static_cast<size_t>(out.size()), &needed);
+    if (rc == 2 && needed > 0) {
+        out.resize(static_cast<qsizetype>(needed));
+        rc = halo_anonymize_log(reinterpret_cast<const uint8_t*>(utf8.constData()), inLen,
+                                reinterpret_cast<uint8_t*>(out.data()), static_cast<size_t>(out.size()), &needed);
+    }
+    if (rc == 1) {
+        log = QString::fromUtf8(out.constData(), static_cast<qsizetype>(needed));
+    }
+#else
     for (const auto& rule : anonymizeRules) {
         log.replace(rule.reg, rule.with);
     }
+#endif
 }

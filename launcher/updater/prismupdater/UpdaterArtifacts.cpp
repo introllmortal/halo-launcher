@@ -17,6 +17,10 @@
  */
 #include "UpdaterArtifacts.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#endif
+
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QFile>
@@ -188,6 +192,18 @@ bool verifyFileSha256(const QString& filePath, const QString& expectedHex, QStri
         return false;
     }
 
+#if defined(HALO_HAS_RUST_CORE)
+    const QByteArray utf8Path = filePath.toUtf8();
+    char hexBuf[65]{};
+    if (halo_hash_file_sha256(utf8Path.constData(), hexBuf, sizeof(hexBuf)) != 0) {
+        return false;
+    }
+    const QString actualHex = QString::fromLatin1(hexBuf);
+    if (outActualHex) {
+        *outActualHex = actualHex;
+    }
+    return actualHex == normalizedExpected;
+#else
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         return false;
@@ -210,6 +226,7 @@ bool verifyFileSha256(const QString& filePath, const QString& expectedHex, QStri
         *outActualHex = actualHex;
     }
     return actualHex == normalizedExpected;
+#endif
 }
 
 }  // namespace HaloUpdater

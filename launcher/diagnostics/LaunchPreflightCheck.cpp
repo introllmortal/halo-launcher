@@ -17,6 +17,10 @@
  */
 #include "LaunchPreflightCheck.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#endif
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -102,6 +106,10 @@ namespace LaunchPreflightCheck {
 
 int requiredJavaMajorForMinecraft(const QString& mcVersion)
 {
+#if defined(HALO_HAS_RUST_CORE)
+    const QByteArray utf8 = mcVersion.toUtf8();
+    return halo_required_java_major(utf8.constData(), static_cast<size_t>(utf8.size()));
+#else
     static const QRegularExpression semverRe(QStringLiteral(R"(^\s*(\d+)\.(\d+)(?:\.(\d+))?)"));
     const auto match = semverRe.match(mcVersion);
     if (!match.hasMatch()) {
@@ -125,6 +133,7 @@ int requiredJavaMajorForMinecraft(const QString& mcVersion)
         return 8;
     }
     return 0;
+#endif
 }
 
 JavaInstallPtr findBestInstalledJava(JavaInstallList* list, int minMajor, bool requireExistingBinary, bool loadIfNeeded)
@@ -268,6 +277,17 @@ std::optional<PreflightIssue> checkMemoryAllocation(int maxMemMb,
 
 QString normalizeModSlug(const QString& fileName)
 {
+#if defined(HALO_HAS_RUST_CORE)
+    const QByteArray utf8 = fileName.toUtf8();
+    char outBuf[512]{};
+    const int32_t rc = halo_normalize_mod_slug(utf8.constData(), static_cast<size_t>(utf8.size()), outBuf, sizeof(outBuf));
+    if (rc == 1) {
+        return QString::fromUtf8(outBuf);
+    }
+    if (rc == 0) {
+        return {};
+    }
+#endif
     QString stem = fileName;
     if (stem.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive)) {
         stem.chop(4);

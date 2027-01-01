@@ -17,6 +17,10 @@
  */
 #include "InstanceStorageCleaner.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#endif
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -52,6 +56,18 @@ void measurePath(const QString& path, qint64& outBytes, qint64& outFiles, int de
     if (path.isEmpty() || depth > kMaxMeasureDepth) {
         return;
     }
+#if defined(HALO_HAS_RUST_CORE)
+    if (depth == 0) {
+        const QByteArray utf8Path = path.toUtf8();
+        uint64_t bytes = 0;
+        uint64_t files = 0;
+        if (halo_measure_path(utf8Path.constData(), static_cast<size_t>(kMaxMeasureDepth), &bytes, &files) == 0) {
+            outBytes += static_cast<qint64>(bytes);
+            outFiles += static_cast<qint64>(files);
+            return;
+        }
+    }
+#endif
     const QFileInfo info(path);
     if (!info.exists() || info.isSymLink()) {
         return;

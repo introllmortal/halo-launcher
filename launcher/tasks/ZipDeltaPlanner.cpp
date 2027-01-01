@@ -74,7 +74,7 @@ QString normalizeInstanceMetadataPath(const QString& rawZipPath)
             QStringLiteral(".delta_staging"), QStringLiteral(".delta_backup"),
             QStringLiteral("mods"),          QStringLiteral("kubejs"),      QStringLiteral("config"),
             QStringLiteral("defaultconfigs"), QStringLiteral("resourcepacks"), QStringLiteral("shaderpacks"),
-            QStringLiteral("datapacks"),
+            QStringLiteral("datapacks"),      QStringLiteral("diorama"),
         };
         if (blocked.contains(top)) {
             return {};

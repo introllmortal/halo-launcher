@@ -102,7 +102,11 @@ class DeltaSyncTest : public QObject {
         QVERIFY(DeltaSyncTask::isPathSafe("shaderpacks/shader.zip"));
         QVERIFY(DeltaSyncTask::isPathSafe("defaultconfigs/server.toml"));
         QVERIFY(DeltaSyncTask::isPathSafe("datapacks/world_fix.zip"));
+        QVERIFY(DeltaSyncTask::isPathSafe("diorama/config.json"));
 
+        QVERIFY(!DeltaSyncTask::isPathSafe("diorama/server-abc/tile.png"));
+        QVERIFY(!DeltaSyncTask::isPathSafe("diorama/singleplayer-world/x.dat"));
+        QVERIFY(!DeltaSyncTask::isPathSafe("diorama/../options.txt"));
         QVERIFY(!DeltaSyncTask::isPathSafe("options.txt"));
         QVERIFY(!DeltaSyncTask::isPathSafe("servers.dat"));
         QVERIFY(!DeltaSyncTask::isPathSafe("saves/world/level.dat"));

@@ -41,6 +41,9 @@ class ZipRangeDeltaTest : public QObject {
         QCOMPARE(ZipRangeUtils::normalizePackRelativePath(".minecraft/mods/create.jar"), QString("mods/create.jar"));
         QCOMPARE(ZipRangeUtils::normalizePackRelativePath("Pack-1.0/.minecraft/config/a.toml"), QString("config/a.toml"));
         QCOMPARE(ZipRangeUtils::normalizePackRelativePath("overrides/kubejs/server.js"), QString("kubejs/server.js"));
+        QCOMPARE(ZipRangeUtils::normalizePackRelativePath(".minecraft/diorama/config.json"), QString("diorama/config.json"));
+        QCOMPARE(ZipRangeUtils::normalizePackRelativePath("diorama/config.json"), QString("diorama/config.json"));
+        QCOMPARE(ZipRangeUtils::normalizePackRelativePath("diorama/server-abc/tile.png"), QString());
         QCOMPARE(ZipRangeUtils::normalizePackRelativePath(".minecraft/mods/"), QString());
         QVERIFY(!DeltaSyncTask::isPathSafe(ZipRangeUtils::normalizePackRelativePath(".minecraft/options.txt")));
 

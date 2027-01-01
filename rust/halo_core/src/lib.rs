@@ -3,8 +3,12 @@
  *  Halo Launcher - Rust core acceleration library (C FFI).
  */
 
+pub mod anonymize;
 pub mod crash_scan;
+pub mod fs_scan;
+pub mod preflight;
 pub mod sha;
+pub mod zip_crc;
 pub mod zip_path;
 
 use std::ffi::CStr;
@@ -168,6 +172,191 @@ pub extern "C" fn halo_find_crash_zone_offset(log_ptr: *const u8, log_len: usize
         crash_scan::find_crash_zone_offset(bytes)
     });
     result.unwrap_or(log_len)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_crc32_bytes(ptr: *const u8, len: usize) -> u32 {
+    if ptr.is_null() || len == 0 {
+        return 0;
+    }
+    catch_unwind(|| {
+        let bytes = unsafe { slice::from_raw_parts(ptr, len) };
+        zip_crc::crc32_bytes(bytes)
+    })
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_crc32_file(path: *const c_char, out_crc: *mut u32, out_size: *mut u64) -> i32 {
+    if path.is_null() || out_crc.is_null() || out_size.is_null() {
+        return -1;
+    }
+    catch_unwind(|| {
+        let s = unsafe {
+            match CStr::from_ptr(path).to_str() {
+                Ok(v) => v,
+                Err(_) => return -2,
+            }
+        };
+        match zip_crc::crc32_file(Path::new(s)) {
+            Ok((crc, size)) => {
+                unsafe {
+                    *out_crc = crc;
+                    *out_size = size;
+                }
+                0
+            }
+            Err(_) => -3,
+        }
+    })
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_parse_zip_eocd(
+    tail_ptr: *const u8,
+    tail_len: usize,
+    tail_start_offset: u64,
+    total_zip_size: u64,
+    out_info: *mut zip_crc::HaloZipEocdInfo,
+) -> i32 {
+    if out_info.is_null() {
+        return -1;
+    }
+    unsafe {
+        *out_info = zip_crc::HaloZipEocdInfo::default();
+    }
+    if tail_ptr.is_null() || tail_len == 0 {
+        return 0;
+    }
+    catch_unwind(|| {
+        let tail = unsafe { slice::from_raw_parts(tail_ptr, tail_len) };
+        let info = zip_crc::parse_eocd(tail, tail_start_offset, total_zip_size);
+        unsafe {
+            *out_info = info;
+        }
+        0
+    })
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_anonymize_log(
+    in_ptr: *const u8,
+    in_len: usize,
+    out_buf: *mut u8,
+    out_cap: usize,
+    out_needed: *mut usize,
+) -> i32 {
+    if out_needed.is_null() {
+        return -1;
+    }
+    unsafe {
+        *out_needed = 0;
+    }
+    if in_ptr.is_null() || in_len == 0 {
+        return 0;
+    }
+    catch_unwind(|| {
+        let input = unsafe { slice::from_raw_parts(in_ptr, in_len) };
+        match anonymize::anonymize_log_bytes(input) {
+            None => 0,
+            Some(redacted) => {
+                unsafe {
+                    *out_needed = redacted.len();
+                }
+                if out_buf.is_null() || redacted.len() > out_cap {
+                    return 2;
+                }
+                unsafe {
+                    std::ptr::copy_nonoverlapping(redacted.as_ptr(), out_buf, redacted.len());
+                }
+                1
+            }
+        }
+    })
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_measure_path(
+    path: *const c_char,
+    max_depth: usize,
+    out_bytes: *mut u64,
+    out_files: *mut u64,
+) -> i32 {
+    if path.is_null() || out_bytes.is_null() || out_files.is_null() {
+        return -1;
+    }
+    unsafe {
+        *out_bytes = 0;
+        *out_files = 0;
+    }
+    catch_unwind(|| {
+        let s = unsafe {
+            match CStr::from_ptr(path).to_str() {
+                Ok(v) => v,
+                Err(_) => return -2,
+            }
+        };
+        let (bytes, files) = fs_scan::measure_path(Path::new(s), max_depth);
+        unsafe {
+            *out_bytes = bytes;
+            *out_files = files;
+        }
+        0
+    })
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_required_java_major(mc_ver_ptr: *const c_char, mc_ver_len: usize) -> i32 {
+    if mc_ver_ptr.is_null() || mc_ver_len == 0 {
+        return 0;
+    }
+    catch_unwind(|| {
+        let bytes = unsafe { slice::from_raw_parts(mc_ver_ptr as *const u8, mc_ver_len) };
+        match std::str::from_utf8(bytes) {
+            Ok(s) => preflight::required_java_major(s),
+            Err(_) => 0,
+        }
+    })
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn halo_normalize_mod_slug(
+    name_ptr: *const c_char,
+    name_len: usize,
+    out_buf: *mut c_char,
+    out_cap: usize,
+) -> i32 {
+    if out_buf.is_null() || out_cap == 0 {
+        return -1;
+    }
+    unsafe {
+        *out_buf = 0;
+    }
+    if name_ptr.is_null() || name_len == 0 {
+        return 0;
+    }
+    catch_unwind(|| {
+        let bytes = unsafe { slice::from_raw_parts(name_ptr as *const u8, name_len) };
+        let name = match std::str::from_utf8(bytes) {
+            Ok(s) => s,
+            Err(_) => return -1,
+        };
+        let slug = preflight::normalize_mod_slug(name);
+        if slug.is_empty() {
+            return 0;
+        }
+        if write_c_str(out_buf, out_cap, &slug) {
+            1
+        } else {
+            -1
+        }
+    })
+    .unwrap_or(-1)
 }
 
 #[cfg(test)]

@@ -450,6 +450,20 @@ ManagedFilesManifest scanGameRoot(const QString& gameRoot, const QString& versio
             manifest.files.append(record);
         }
     }
+
+    const QString dioramaCfgRel = QStringLiteral("diorama/config.json");
+    const QString dioramaCfgAbs = FS::PathCombine(gameRoot, dioramaCfgRel);
+    if (QFileInfo::exists(dioramaCfgAbs) && DeltaSyncTask::isPathSafe(dioramaCfgRel)) {
+        quint32 crcValue = 0;
+        qint64 fileSize = 0;
+        if (ZipRangeUtils::computeFileCrc32(dioramaCfgAbs, crcValue, fileSize)) {
+            ManagedFileRecord record;
+            record.path = dioramaCfgRel;
+            record.size = fileSize;
+            record.crc32 = crcValue;
+            manifest.files.append(record);
+        }
+    }
     return manifest;
 }
 

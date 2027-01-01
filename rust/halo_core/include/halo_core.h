@@ -49,6 +49,66 @@ int32_t halo_normalize_metadata_path(const char* raw_ptr, size_t raw_len, char* 
  */
 size_t halo_find_crash_zone_offset(const uint8_t* log_ptr, size_t log_len);
 
+/**
+ * IEEE 802.3 CRC-32 for an in-memory buffer (0 for empty buffer).
+ */
+uint32_t halo_crc32_bytes(const uint8_t* ptr, size_t len);
+
+/**
+ * Streams a UTF-8 file path in 64 KiB chunks and writes its CRC-32 and byte length.
+ * Returns 0 on success, non-zero on error.
+ */
+int32_t halo_crc32_file(const char* path, uint32_t* out_crc, uint64_t* out_size);
+
+typedef struct HaloZipEocdInfo {
+    uint8_t valid;
+    uint64_t cd_offset;
+    uint64_t cd_size;
+    uint64_t entry_count;
+} HaloZipEocdInfo;
+
+/**
+ * Safely parses a standard EOCD or ZIP64 EOCD record from the tail slice of a ZIP archive.
+ * Returns 0 on success (inspect out_info->valid), -1 on invalid arguments / error.
+ */
+int32_t halo_parse_zip_eocd(const uint8_t* tail_ptr,
+                            size_t tail_len,
+                            uint64_t tail_start_offset,
+                            uint64_t total_zip_size,
+                            HaloZipEocdInfo* out_info);
+
+/**
+ * Single-pass zero-regex log anonymizer (all 17 rules of AnonymizeLog.cpp).
+ *
+ * Returns:
+ *   0  -> no changes needed (input clean, out_buf untouched)
+ *   1  -> anonymized bytes written to out_buf (*out_needed = written length)
+ *   2  -> out_cap too small (*out_needed = required capacity; caller should retry)
+ *  -1  -> invalid arguments / internal error
+ */
+int32_t halo_anonymize_log(const uint8_t* in_ptr,
+                           size_t in_len,
+                           uint8_t* out_buf,
+                           size_t out_cap,
+                           size_t* out_needed);
+
+/**
+ * Parallel symlink-safe recursive directory measurement (parity with InstanceStorageCleaner::measurePath).
+ * Returns 0 on success, -1 on invalid arguments / internal error.
+ */
+int32_t halo_measure_path(const char* path, size_t max_depth, uint64_t* out_bytes, uint64_t* out_files);
+
+/**
+ * Returns required minimum Java major version (21, 17, 16, 8, or 0) for a Minecraft version string.
+ */
+int32_t halo_required_java_major(const char* mc_ver_ptr, size_t mc_ver_len);
+
+/**
+ * Normalizes a mod JAR filename to its version-stripped lowercase slug.
+ * Returns 1 on success (written NUL-terminated string), 0 if empty, -1 if buffer too small / error.
+ */
+int32_t halo_normalize_mod_slug(const char* name_ptr, size_t name_len, char* out_buf, size_t out_cap);
+
 #ifdef __cplusplus
 }
 #endif

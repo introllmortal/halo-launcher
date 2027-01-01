@@ -18,6 +18,10 @@
 
 #include "ZipRangeUtils.h"
 
+#if defined(HALO_HAS_RUST_CORE)
+#include "halo_core.h"
+#endif
+
 #include <QDir>
 #include <QFile>
 #include <QtEndian>
@@ -71,6 +75,17 @@ bool isManagedGameFolder(const QString& segment)
 
 bool computeFileCrc32(const QString& filePath, quint32& outCrc32, qint64& outSize)
 {
+#if defined(HALO_HAS_RUST_CORE)
+    const QByteArray utf8Path = filePath.toUtf8();
+    uint32_t crc = 0;
+    uint64_t size = 0;
+    if (halo_crc32_file(utf8Path.constData(), &crc, &size) != 0) {
+        return false;
+    }
+    outCrc32 = crc;
+    outSize = static_cast<qint64>(size);
+    return true;
+#else
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         return false;
@@ -95,6 +110,7 @@ bool computeFileCrc32(const QString& filePath, quint32& outCrc32, qint64& outSiz
     outCrc32 = static_cast<quint32>(runningCrc);
     outSize = totalBytes;
     return true;
+#endif
 }
 
 quint32 computeBytesCrc32(const QByteArray& buffer)
@@ -102,8 +118,12 @@ quint32 computeBytesCrc32(const QByteArray& buffer)
     if (buffer.isEmpty()) {
         return 0;
     }
+#if defined(HALO_HAS_RUST_CORE)
+    return halo_crc32_bytes(reinterpret_cast<const uint8_t*>(buffer.constData()), static_cast<size_t>(buffer.size()));
+#else
     const uLong runningCrc = ::crc32(0L, reinterpret_cast<const Bytef*>(buffer.constData()), static_cast<uInt>(buffer.size()));
     return static_cast<quint32>(runningCrc);
+#endif
 }
 
 ZipEocdInfo parseEocd(const QByteArray& tailBytes, quint64 tailStartOffset, quint64 totalZipSize)
@@ -113,6 +133,17 @@ ZipEocdInfo parseEocd(const QByteArray& tailBytes, quint64 tailStartOffset, quin
         return info;
     }
 
+#if defined(HALO_HAS_RUST_CORE)
+    HaloZipEocdInfo rustInfo{};
+    if (halo_parse_zip_eocd(reinterpret_cast<const uint8_t*>(tailBytes.constData()), static_cast<size_t>(tailBytes.size()),
+                            tailStartOffset, totalZipSize, &rustInfo) == 0) {
+        info.valid = (rustInfo.valid != 0);
+        info.cdOffset = rustInfo.cd_offset;
+        info.cdSize = rustInfo.cd_size;
+        info.entryCount = rustInfo.entry_count;
+    }
+    return info;
+#else
     const char* rawBytes = tailBytes.constData();
     int eocdPos = -1;
     for (int pos = tailBytes.size() - 22; pos >= 0; --pos) {
@@ -157,6 +188,7 @@ ZipEocdInfo parseEocd(const QByteArray& tailBytes, quint64 tailStartOffset, quin
         info.valid = true;
     }
     return info;
+#endif
 }
 
 QString normalizePackRelativePath(const QString& rawZipPath)
@@ -187,6 +219,12 @@ QString normalizePackRelativePath(const QString& rawZipPath)
     }
 
     if (isManagedGameFolder(parts.first())) {
+        return parts.join(QLatin1Char('/'));
+    }
+
+    if (parts.size() == 2 &&
+        parts.at(0).compare(QStringLiteral("diorama"), Qt::CaseInsensitive) == 0 &&
+        parts.at(1).compare(QStringLiteral("config.json"), Qt::CaseInsensitive) == 0) {
         return parts.join(QLatin1Char('/'));
     }
 
